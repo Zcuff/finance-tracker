@@ -1,0 +1,2236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Finance Tracker</title>
+<meta name="description" content="Track money in and out. Saved to your own Google Sheet.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finance">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f3f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0f15" media="(prefers-color-scheme: dark)">
+<script src="config.js"></script>
+<script>
+// Apply this phone's saved theme before anything is drawn (no flash of the wrong colors).
+try {
+  var savedTheme = JSON.parse(localStorage.getItem('ft:theme') || 'null') || {};
+  if (savedTheme.mode === 'light' || savedTheme.mode === 'dark') document.documentElement.setAttribute('data-theme', savedTheme.mode);
+  if (savedTheme.accent && savedTheme.accent !== 'teal') document.documentElement.setAttribute('data-accent', savedTheme.accent);
+} catch (e) {}
+</script>
+<style>
+:root{
+  /* theme color: light and dark versions (Settings > Appearance switches these) */
+  --acc-l:#0d6e63;--acc-d:#3cc9b5;--acc-ink-l:#ffffff;--acc-ink-d:#06211d;--hero-l:#0f1b2d;--hero-d:#18222f;
+  --bg:#f2f3f5;--card:#ffffff;--ink:#0f172a;--ink2:#334155;--muted:#667085;--line:#e4e7ec;--soft:#eceef2;
+  --in:#067a55;--in-bg:#ddf4e9;--out:#c8213f;--out-bg:#fde5ea;
+  --accent:var(--acc-l);--accent-ink:var(--acc-ink-l);
+  --hero:var(--hero-l);--hero-ink:#f8fafc;--hero-muted:#9aa8bb;--hero-in:#3ddc97;--hero-out:#ff8fa2;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 2px 10px rgba(16,24,40,.05);
+  --av-l:92%;--av-t:30%;--av-s:70%;
+  --sp:#9a5a06;--sp-bg:#fcefd6;--vo:#4338ca;--vo-bg:#e7e8fd;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0b0f15;--card:#151b24;--ink:#e8edf3;--ink2:#c5cfdb;--muted:#8d9aab;--line:#232c38;--soft:#1d2531;
+    --in:#3ddc97;--in-bg:rgba(61,220,151,.13);--out:#ff7a90;--out-bg:rgba(255,122,144,.13);
+    --accent:var(--acc-d);--accent-ink:var(--acc-ink-d);
+    --hero:var(--hero-d);--hero-ink:#f1f5f9;--hero-muted:#8d9aab;
+    --shadow:none;--av-l:24%;--av-t:80%;--av-s:40%;
+    --sp:#f4c259;--sp-bg:rgba(244,194,89,.14);--vo:#a9b3ff;--vo-bg:rgba(169,179,255,.15);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0b0f15;--card:#151b24;--ink:#e8edf3;--ink2:#c5cfdb;--muted:#8d9aab;--line:#232c38;--soft:#1d2531;
+  --in:#3ddc97;--in-bg:rgba(61,220,151,.13);--out:#ff7a90;--out-bg:rgba(255,122,144,.13);
+  --accent:var(--acc-d);--accent-ink:var(--acc-ink-d);
+  --hero:var(--hero-d);--hero-ink:#f1f5f9;--hero-muted:#8d9aab;
+  --shadow:none;--av-l:24%;--av-t:80%;--av-s:40%;
+  --sp:#f4c259;--sp-bg:rgba(244,194,89,.14);--vo:#a9b3ff;--vo-bg:rgba(169,179,255,.15);
+  color-scheme:dark;
+}
+/* theme colors */
+:root[data-accent="ocean"]{--acc-l:#1f5fbf;--acc-d:#6ea8ff;--acc-ink-d:#061a3a;--hero-l:#0d2347;--hero-d:#14243d}
+:root[data-accent="grape"]{--acc-l:#6b3fbf;--acc-d:#b69cff;--acc-ink-d:#1d0b3d;--hero-l:#241640;--hero-d:#221a35}
+:root[data-accent="rose"]{--acc-l:#b8325c;--acc-d:#ff8fb1;--acc-ink-d:#3a0716;--hero-l:#3a1424;--hero-d:#2f1a23}
+:root[data-accent="forest"]{--acc-l:#2f7a3a;--acc-d:#7fd48c;--acc-ink-d:#0b2a10;--hero-l:#13261a;--hero-d:#18261c}
+:root[data-accent="graphite"]{--acc-l:#374151;--acc-d:#cbd5e1;--acc-ink-d:#0f172a;--hero-l:#111827;--hero-d:#1f2937}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:inherit}
+input,select,textarea{font:inherit;color:inherit}
+h1,h2{margin:0}
+.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.sm{width:18px;height:18px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.small{font-size:12.5px}
+
+/* ---------- shell ---------- */
+#app{height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
+.top{padding:calc(10px + env(safe-area-inset-top)) 16px 6px}
+.top-row{display:flex;align-items:center;gap:6px}
+.brand{font-weight:750;font-size:20px;letter-spacing:-.015em;flex:1}
+.icon-btn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--ink2);flex:none}
+.icon-btn:active{background:var(--soft)}
+.spin .ic{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.period{display:flex;align-items:center;gap:6px;margin-top:6px}
+.period select{flex:1;min-width:0;-webkit-appearance:none;appearance:none;background:var(--card);border:1px solid var(--line);border-radius:12px;height:40px;padding:0 12px;font-weight:650;font-size:15px;text-align:center;text-align-last:center;outline:0}
+.period .icon-btn{background:var(--card);border:1px solid var(--line)}
+.banner{margin:4px 16px 2px;padding:8px 12px;border-radius:12px;background:var(--out-bg);color:var(--out);font-size:13px;font-weight:650}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:6px 16px 28px}
+.tabbar{display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:50px;font-size:11px;font-weight:650;color:var(--muted);text-align:center}
+.tab.on{color:var(--accent)}
+.fab{justify-self:center;width:56px;height:56px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;margin-top:-24px;box-shadow:0 8px 20px rgba(0,0,0,.22)}
+.fab .ic{width:28px;height:28px;stroke-width:2.4}
+
+/* ---------- home ---------- */
+.hero{background:var(--hero);color:var(--hero-ink);border-radius:22px;padding:18px 16px 14px;margin-top:4px}
+.hero-k{font-size:13px;color:var(--hero-muted);font-weight:650;padding:0 2px}
+.hero-v{font-size:34px;font-weight:780;letter-spacing:-.025em;margin:2px 2px 14px;line-height:1.15;overflow-wrap:anywhere}
+.hero-split{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hs{background:rgba(255,255,255,.07);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.hs-k{font-size:12px;color:var(--hero-muted);display:flex;align-items:center;gap:6px;font-weight:600}
+.hs-v{font-size:17px;font-weight:720;overflow-wrap:anywhere}
+.hs-n{font-size:11.5px;color:var(--hero-muted)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.dot.i{background:var(--hero-in)}.dot.o{background:var(--hero-out)}
+.hero-foot{display:flex;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 2px 0;border-top:1px solid rgba(255,255,255,.1);font-size:13px;color:var(--hero-muted)}
+.hero-foot b{color:var(--hero-ink)}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.qbtn{display:flex;align-items:center;justify-content:center;gap:8px;height:50px;border-radius:14px;font-weight:700;text-align:center}
+.qbtn.in{background:var(--in-bg);color:var(--in)}
+.qbtn.out{background:var(--out-bg);color:var(--out)}
+
+/* ---------- cards & rows ---------- */
+.card{background:var(--card);border-radius:18px;box-shadow:var(--shadow);margin:12px 0;overflow:hidden}
+.card.pad{padding:16px}
+.card.pad h2{margin-bottom:6px}
+.card-h{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 4px}
+h2{font-size:15px;font-weight:720}
+.link{color:var(--accent);font-weight:650;font-size:13.5px;padding:6px 0 6px 12px}
+.empty{padding:16px 16px 20px;color:var(--muted);font-size:14px}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:11px 16px}
+.row:active{background:var(--soft)}
+.row-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.row-t{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-s{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-a{font-weight:720;white-space:nowrap}
+.bars .row-main{gap:5px}
+.row-top{display:flex;justify-content:space-between;gap:10px}
+.bar{height:6px;border-radius:6px;background:var(--soft);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px;background:var(--in)}
+.bar.o i{background:var(--out)}
+.av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:13px;font-weight:750;background:hsl(var(--h) var(--av-s) var(--av-l));color:hsl(var(--h) 55% var(--av-t))}
+.av.sq{border-radius:12px}
+.tx-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none}
+.tx-ic.in{background:var(--in-bg);color:var(--in)}
+.tx-ic.out{background:var(--out-bg);color:var(--out)}
+.c-in{color:var(--in)}.c-out{color:var(--out)}
+.day{padding:12px 16px 2px;font-size:11.5px;font-weight:750;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.more{display:block;width:100%;padding:14px;color:var(--accent);font-weight:650;text-align:center}
+
+/* ---------- toolbars ---------- */
+.tools{position:sticky;top:-6px;z-index:2;background:var(--bg);padding:6px 0 4px;display:flex;flex-direction:column;gap:8px}
+.search{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 12px;height:44px;color:var(--muted)}
+.search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:16px;color:var(--ink)}
+.seg{display:flex;background:var(--soft);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;height:36px;border-radius:9px;font-size:13.5px;font-weight:650;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px;text-align:center}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.seg button.on.in{color:var(--in)}.seg button.on.out{color:var(--out)}
+.seg.big button{height:44px;font-size:15px}
+.sumline{display:flex;gap:12px;align-items:center;font-size:13px;color:var(--muted);padding:6px 2px 0;font-weight:600}
+.sumline span:first-child{flex:1}
+
+/* ---------- full-screen sheet ---------- */
+.sheet{position:fixed;inset:0;z-index:30;background:var(--bg);transform:translateY(100%);transition:transform .24s ease;display:flex;justify-content:center}
+.sheet.open{transform:none}
+.sh-in{width:100%;max-width:560px;height:100%;display:flex;flex-direction:column}
+.sh-head{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 8px 4px}
+.sh-head h1{flex:1;text-align:center;font-size:17px;font-weight:720;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh-sp{width:40px;flex:none}
+.sh-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:6px 16px 24px}
+.sh-foot{display:flex;gap:10px;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
+.btn{height:50px;border-radius:14px;font-weight:720;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 18px;text-decoration:none;text-align:center}
+.btn.primary{flex:1;background:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.6}
+.btn.danger{background:var(--out-bg);color:var(--out)}
+.btn.danger.armed{background:var(--out);color:#fff}
+.btn.ghost{background:var(--soft);color:var(--ink);margin-top:12px;width:100%}
+
+/* ---------- form ---------- */
+.amt{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:18px;padding:12px 18px;margin:14px 0 4px;box-shadow:var(--shadow);border:2px solid transparent}
+.amt:focus-within{border-color:var(--accent)}
+.amt .cur{font-size:28px;font-weight:700;color:var(--muted)}
+.amt input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:34px;font-weight:780;letter-spacing:-.02em}
+.fld{display:flex;flex-direction:column;gap:6px;margin-top:16px;min-width:0}
+.fld label,.lbl{font-size:12px;font-weight:750;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.fld input,.fld textarea{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px;outline:0;width:100%;min-width:0}
+.fld input:focus,.fld textarea:focus{border-color:var(--accent)}
+.fld input[type=date]{min-height:48px;-webkit-appearance:none;appearance:none;display:block}
+.fld textarea{resize:vertical}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:8px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:14px;font-weight:600}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sugg{display:flex;flex-wrap:wrap;gap:6px}
+.sugg:empty{display:none}
+.sugg .chip{padding:6px 12px;font-size:13px;background:var(--soft);border-color:transparent}
+.err{background:var(--out-bg);color:var(--out);padding:10px 12px;border-radius:12px;font-weight:650;font-size:14px;margin:14px 0 0}
+.meta{font-size:12.5px;color:var(--muted);margin:18px 0 0}
+
+/* ---------- person ---------- */
+.ph{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0 2px}
+.ph .av{width:64px;height:64px;font-size:22px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.stat{background:var(--card);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px;box-shadow:var(--shadow);min-width:0}
+.stat span{font-size:12px;color:var(--muted);font-weight:650}
+.stat b{font-size:17px;overflow-wrap:anywhere}
+.stat:last-child:nth-child(odd){grid-column:1/-1}
+
+/* ---------- me ---------- */
+.me-row{display:flex;gap:12px;align-items:center}
+.me-row .av{width:48px;height:48px;font-size:16px}
+.chips.static .chip{cursor:default}
+.lists-h{font-size:12px;font-weight:750;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:14px 0 8px}
+
+/* ---------- sign in ---------- */
+body.out .top,body.out .tabbar{display:none!important}
+.login{max-width:420px;margin:0 auto;padding:calc(28px + env(safe-area-inset-top)) 2px 24px;display:flex;flex-direction:column}
+.login-ic{width:88px;height:88px;border-radius:22px;align-self:center;box-shadow:0 8px 24px rgba(13,110,99,.25)}
+.login h1{text-align:center;font-size:24px;font-weight:780;letter-spacing:-.015em;margin-top:16px}
+.login .sub{text-align:center;color:var(--muted);margin:4px 0 4px}
+.login .btn.primary{margin-top:20px;flex:none}
+.hint{font-size:12.5px;color:var(--muted)}
+.tip{display:flex;gap:12px;align-items:flex-start;background:var(--card);border-radius:16px;padding:14px;margin-top:16px;box-shadow:var(--shadow);font-size:14px;color:var(--ink2)}
+.tip .ic{color:var(--accent);margin-top:1px}
+.tip b{color:var(--ink)}
+.tip .btn{height:44px;margin-top:10px}
+.invite{width:100%;margin-top:12px;min-height:150px;background:var(--soft);border:0;border-radius:12px;padding:12px;font-size:13px;color:var(--ink)}
+.steps{margin:6px 0 0;padding-left:20px;color:var(--muted)}
+.steps li{margin:4px 0}
+
+/* ---------- sponsors, volunteers & settings ---------- */
+.c-sp{color:var(--sp)}.c-vo{color:var(--vo)}
+.bar.sp i{background:var(--sp)}.bar.vo i{background:var(--vo)}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:750;letter-spacing:.02em;background:var(--soft);color:var(--muted);white-space:nowrap;vertical-align:middle}
+.tag.sp{background:var(--sp-bg);color:var(--sp)}
+.tag.vo{background:var(--vo-bg);color:var(--vo)}
+.tag.main{background:var(--accent);color:var(--accent-ink)}
+.groups{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 0}
+.gt{display:flex;flex-direction:column;gap:2px;padding:12px 14px 14px;border-radius:18px;background:var(--card);text-align:left;min-width:0}
+.gt.sp{background:var(--sp-bg)}.gt.vo{background:var(--vo-bg)}
+.gt:active{filter:brightness(.97)}
+.gt-k{font-size:12.5px;font-weight:750;color:var(--muted)}
+.gt.sp .gt-k{color:var(--sp)}.gt.vo .gt-k{color:var(--vo)}
+.gt-v{font-size:19px;font-weight:780;letter-spacing:-.01em;overflow-wrap:anywhere}
+.gt-n{font-size:12px;color:var(--muted)}
+.ungrouped{font-size:12.5px;color:var(--muted);margin:10px 2px 0}
+.row-end{display:flex;flex-direction:column;align-items:flex-end;gap:1px;flex:none}
+.row-by{font-size:11.5px;color:var(--muted);max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph .tag{margin-top:2px}
+.quick.tight{margin:12px 0 0}
+.quick.tight .btn{padding:0 10px;white-space:nowrap;gap:6px}
+.quick .btn.ghost{margin:0}
+.set-h{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px}
+#adminNote{margin:4px 0 4px}
+.set-list .set-row+.set-row{border-top:1px solid var(--line)}
+.set-row{display:flex;align-items:center;gap:12px;padding:10px 0}
+.set-row .row-s{margin-top:2px}
+.set-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.mini{display:inline-flex;align-items:center;gap:4px;height:34px;padding:0 12px;border-radius:10px;background:var(--soft);font-size:13px;font-weight:700;white-space:nowrap}
+.mini:disabled{opacity:.6}
+.mini.armed{background:var(--ink);color:var(--bg)}
+.mini.danger{background:var(--out-bg);color:var(--out)}
+.mini.danger.armed{background:var(--out);color:#fff}
+.inline-form{display:flex;flex-direction:column;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.inline-form .fld{margin-top:0}
+.inline-form .err{margin:0}
+.inline-form .btn{flex:none}
+.pinbox{margin-top:12px;padding:14px;border-radius:14px;background:var(--in-bg);color:var(--ink);display:flex;flex-direction:column;gap:4px}
+.pinbox .pin{display:block;font-size:30px;letter-spacing:.14em;color:var(--in);margin:2px 0}
+.pinbox .invite{background:var(--card)}
+.chip.x{display:inline-flex;align-items:center;gap:6px;padding-right:9px}
+.chip.x i{font-style:normal;font-size:17px;line-height:1;color:var(--muted)}
+.addrow{display:flex;gap:8px;margin-top:8px}
+.addrow input{flex:1;min-width:0;height:40px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;outline:0}
+.addrow input:focus{border-color:var(--accent)}
+#listEditor .lists-h:first-child{margin-top:4px}
+#listEditor>p{margin:12px 0 0}
+.log .log-item+.log-item{border-top:1px solid var(--line)}
+.log-item{padding:10px 0;font-size:13.5px;display:flex;flex-direction:column;gap:2px}
+.log-item .who{font-weight:750}
+.log-item .when{color:var(--muted);font-size:12px}
+.log-item .det{color:var(--ink2);overflow-wrap:anywhere}
+
+/* ---------- photos, sharing, appearance ---------- */
+.ic.xs{width:14px;height:14px;vertical-align:-2px;color:var(--muted)}
+.photos{display:flex;flex-wrap:wrap;gap:10px}
+.ph-th,.ph-add{position:relative;width:86px;height:86px;border-radius:14px;overflow:hidden;flex:none}
+.ph-th{background:var(--soft)}
+.ph-th img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.ph-th .ph-load{position:absolute;inset:0;display:grid;place-items:center;padding:6px;font-size:11.5px;color:var(--muted);text-align:center}
+.ph-x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:17px;line-height:26px;text-align:center}
+.ph-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1.5px dashed var(--line);color:var(--muted);font-size:12px;font-weight:650;background:var(--card);cursor:pointer}
+.fld label.ph-add{text-transform:none;letter-spacing:0;font-size:12px;font-weight:650;color:var(--muted)}
+.vh{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.viewer{position:fixed;inset:0;z-index:45;background:#000;display:flex;flex-direction:column}
+.vw-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 6px}
+.vw-bar .icon-btn{color:#fff}
+.vw-bar .mini{background:rgba(255,255,255,.16);color:#fff}
+.viewer img{flex:1;min-height:0;width:100%;object-fit:contain;padding:8px 8px calc(16px + env(safe-area-inset-bottom))}
+.share-row{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:44px;margin-top:10px;border-radius:14px;background:var(--card);box-shadow:var(--shadow);color:var(--accent);font-weight:700;font-size:14px}
+.share-img{display:block;width:100%;max-width:420px;margin:8px auto 0;border-radius:16px;box-shadow:var(--shadow)}
+.check{display:flex;align-items:center;gap:10px;margin:16px 2px 0;font-size:14.5px;font-weight:600}
+.check input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+.sh-foot .btn.ghost{margin:0;width:auto;flex:1}
+.swatches{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;max-width:380px}
+.sw{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;font-size:11.5px;font-weight:650;color:var(--muted);text-align:center}
+.sw i{width:38px;height:38px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 3px var(--card)}
+.sw.on{color:var(--ink)}
+.sw.on i{box-shadow:inset 0 0 0 3px var(--card),0 0 0 2px var(--ink)}
+#appearance .seg{margin-bottom:4px}
+.refno{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink2)}
+
+/* ---------- pledges & teams ---------- */
+.commit h2{margin:0}
+.commit .commit-big{margin:6px 0 10px;font-size:15px;color:var(--ink2)}
+.commit .commit-big b{font-size:24px;color:var(--ink)}
+.bar.big{display:block;height:10px}
+.commit .commit-sub{margin:6px 0 0}
+.commit .link{padding:10px 0 0}
+.filt{margin:10px 0 2px}
+.filt .chip{padding:6px 12px;font-size:13px}
+.pill{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:750;white-space:nowrap;flex:none}
+.pill.none{background:var(--out-bg);color:var(--out)}
+.pill.part{height:20px;padding:0 8px;font-size:11px;background:var(--sp-bg);color:var(--sp)}
+.ph .tags{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.ph .hint{margin:2px 0 0;text-align:center}
+.teams-hint{margin:10px 4px 0}
+.amt.sm{margin:0;padding:6px 14px}
+.amt.sm .cur{font-size:20px}
+.amt.sm input{font-size:22px}
+
+/* ---------- add several ---------- */
+.quick+.share-row{margin:-2px 0 12px}
+.link-btn{display:inline-flex;align-items:center;gap:6px;margin-top:12px;color:var(--accent);font-weight:700;font-size:14px}
+.fld select{width:100%;height:48px;padding:0 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;font-size:16px;outline:0;-webkit-appearance:none;appearance:none}
+.fld select:focus{border-color:var(--accent)}
+.brows{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.brow{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:16px;background:var(--card);box-shadow:var(--shadow);border:1.5px solid transparent}
+.brow.bad{border-color:var(--out)}
+.brow-top{display:flex;align-items:center;gap:8px}
+.brow-n{width:22px;flex:none;text-align:center;font-size:12px;font-weight:750;color:var(--muted)}
+.brow input,.brow select{min-width:0;height:42px;padding:0 10px;background:var(--bg);border:1px solid var(--line);border-radius:10px;font-size:16px;outline:0}
+.brow input:focus,.brow select:focus{border-color:var(--accent)}
+.b-name{flex:1}
+.b-amt-wrap{display:flex;align-items:center;gap:4px;width:132px;flex:none;height:38px;padding:0 10px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.b-amt-wrap:focus-within{border-color:var(--accent)}
+.b-amt-wrap span{color:var(--muted);font-weight:700}
+.brow .b-amt{flex:1;width:100%;height:36px;padding:0;border:0;background:transparent;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.b-x{width:32px;height:32px;flex:none;border-radius:50%;color:var(--muted);font-size:21px;line-height:32px;text-align:center}
+.b-x:active{background:var(--soft)}
+.brow-sub{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.brow-sub .chip{padding:6px 11px;font-size:13px}
+.brow-sub select{flex:1;height:38px;-webkit-appearance:none;appearance:none}
+.b-err{margin:0;color:var(--out);font-size:12.5px;font-weight:650}
+.b-tools{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.b-tools .btn.ghost{margin:0;height:46px;padding:0 10px;white-space:nowrap}
+.paste{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.paste textarea{width:100%;min-height:120px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;font-size:16px;outline:0;resize:vertical}
+.paste textarea:focus{border-color:var(--accent)}
+.paste .hint{margin:0}
+.paste .btn{flex:none}
+
+/* ---------- misc ---------- */
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translate(-50%,16px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:650;font-size:14px;z-index:50;transition:.2s;pointer-events:none;max-width:calc(100% - 32px);text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.err{background:var(--out);color:#fff}
+.sk{background:linear-gradient(90deg,var(--soft) 0%,var(--card) 50%,var(--soft) 100%);background-size:200% 100%;animation:sk 1.2s ease-in-out infinite;border-radius:18px;margin:12px 0}
+@keyframes sk{from{background-position:100% 0}to{background-position:-100% 0}}
+.fatal{text-align:center;padding:56px 12px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.fatal .ic{width:40px;height:40px;color:var(--out)}
+.fatal p{color:var(--muted);margin:0 0 8px}
+.fatal .btn{width:100%;max-width:260px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="top-row">
+      <div class="brand">Finance Tracker</div>
+      <button class="icon-btn" id="refreshBtn" data-act="refresh" aria-label="Refresh" data-icon="refresh"></button>
+    </div>
+    <div class="period" id="period">
+      <button class="icon-btn" data-act="prev" aria-label="Previous month" data-icon="left"></button>
+      <select id="periodSel" aria-label="Period"></select>
+      <button class="icon-btn" data-act="next" aria-label="Next month" data-icon="right"></button>
+    </div>
+  </header>
+  <div class="banner" id="offline" hidden>You're offline. Connect to wifi or data to see and save entries.</div>
+  <main id="view"></main>
+  <nav class="tabbar">
+    <button class="tab" data-tab="home" data-icon="home"><span>Home</span></button>
+    <button class="tab" data-tab="activity" data-icon="list"><span>Activity</span></button>
+    <button class="fab" data-act="add" aria-label="Add entry" data-icon="plus"></button>
+    <button class="tab" data-tab="people" data-icon="users"><span>People</span></button>
+    <button class="tab" data-tab="settings" data-icon="gear"><span>Settings</span></button>
+  </nav>
+</div>
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true"></div>
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Photo"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+'use strict';
+
+/* ================= icons ================= */
+var ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  down: '<path d="M17 7 7 17M7 9v8h8"/>',
+  up: '<path d="M7 17 17 7M9 7h8v8"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/>',
+  left: '<path d="m15 18-6-6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
+  send: '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>',
+  out: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  clip: '<path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/>',
+  share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>'
+};
+function icon(name, cls) {
+  return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
+}
+
+/* ================= helpers ================= */
+var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+var SHORT_M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+var peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function $(s, root) { return (root || document).querySelector(s); }
+function $$(s, root) { return Array.prototype.slice.call((root || document).querySelectorAll(s)); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function fmt(n) { return peso.format(n || 0); }
+function signed(n) { return (n < 0 ? '−' : '') + fmt(Math.abs(n)); }
+function pad(n) { return String(n).padStart(2, '0'); }
+function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function todayStr() { return ymd(new Date()); }
+function ymNow() { return todayStr().slice(0, 7); }
+function shiftYm(ym, k) {
+  var p = ym.split('-').map(Number), y = p[0], m = p[1] + k;
+  while (m < 1) { m += 12; y--; }
+  while (m > 12) { m -= 12; y++; }
+  return y + '-' + pad(m);
+}
+function monthLabel(ym) { var p = ym.split('-').map(Number); return MONTHS[p[1] - 1] + ' ' + p[0]; }
+function validYmd(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || ''); }
+function shortDate(s) {
+  if (!validYmd(s)) return s || '';
+  var p = s.split('-').map(Number);
+  return SHORT_M[p[1] - 1] + ' ' + p[2] + (p[0] !== new Date().getFullYear() ? ', ' + p[0] : '');
+}
+function dayLabel(s) {
+  if (!validYmd(s)) return s || 'No date';
+  if (s === todayStr()) return 'Today';
+  var y = new Date(); y.setDate(y.getDate() - 1);
+  if (s === ymd(y)) return 'Yesterday';
+  var p = s.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2]);
+  return DOW[d.getDay()] + ', ' + shortDate(s);
+}
+function key(name) { return String(name || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+function initials(name) {
+  var p = String(name || '?').trim().split(/\s+/);
+  return ((p[0] || '?').charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase();
+}
+function hue(name) { var h = 0, s = key(name); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
+function avatar(name, square) {
+  return '<span class="av' + (square ? ' sq' : '') + '" style="--h:' + hue(name) + '">' + esc(initials(name)) + '</span>';
+}
+function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+function total(list) { return list.reduce(function (s, t) { return s + t.amount; }, 0); }
+function byNewest(a, b) { return (b.date || '').localeCompare(a.date || '') || (b.at || '').localeCompare(a.at || ''); }
+function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || n; }
+
+// Saved settings. Falls back to memory when the browser blocks storage (e.g. some private modes).
+var memStore = {};
+var store = {
+  get: function (k, d) {
+    try { var v = localStorage.getItem('ft:' + k); if (v != null) return JSON.parse(v); } catch (e) {}
+    return Object.prototype.hasOwnProperty.call(memStore, k) ? memStore[k] : d;
+  },
+  set: function (k, v) {
+    memStore[k] = v;
+    try { localStorage.setItem('ft:' + k, JSON.stringify(v)); } catch (e) {}
+  }
+};
+
+/* ================= state ================= */
+var S = {
+  data: null,
+  tab: 'home',
+  period: ymNow(),
+  act: { type: 'all', q: '', limit: 150 },
+  ppl: { mode: 'Sponsor', q: '', filter: 'all' },
+  admins: null,    // Settings: list of admins
+  log: null,       // Settings: recent changes
+  listDraft: null, // Settings: unsaved list edits
+  receipts: {},    // photo id -> picture, kept in memory while the app is open
+  loading: false,
+  lastLoad: 0,
+  stack: []
+};
+var view = $('#view');
+
+function inPeriod(t) { return S.period === 'all' || (t.date || '').slice(0, 7) === S.period; }
+function periodLabel() { return S.period === 'all' ? 'All time' : monthLabel(S.period); }
+
+/* ================= server ================= */
+var CONFIG_API = String((window.TRACKER_CONFIG && window.TRACKER_CONFIG.serverLink) || '').trim();
+var API_RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[^\/\s]+|macros)\/s\/[\w-]+\/exec\/?$/;
+function apiUrl() { return CONFIG_API || store.get('api', ''); }
+
+// Every request goes to the Apps Script server as plain-text JSON (no CORS preflight needed).
+function request(fn, args, creds) {
+  return fetch(creds.api, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ fn: fn, args: args || [], name: creds.name, pin: creds.pin })
+  }).then(function (r) { return r.text(); }).then(function (text) {
+    var j;
+    try { j = JSON.parse(text); } catch (e) {
+      throw new Error('The server sent an unexpected reply. Check the server link, and that it was deployed with access set to "Anyone".');
+    }
+    if (!j.ok) {
+      var err = new Error(j.error || 'Something went wrong.');
+      err.code = j.code || '';
+      if (typeof j.row === 'number') err.row = j.row; // which row of "Add several" had the problem
+      throw err;
+    }
+    return j.data;
+  });
+}
+function call(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  var creds = { api: apiUrl(), name: store.get('name', ''), pin: store.get('pin', '') };
+  return request(fn, args, creds).catch(function (e) {
+    // Sign out only if these are still the saved details (not a PIN that was just changed).
+    if (e && e.code === 'PIN' && store.get('pin', '') === creds.pin && !S.signedOut) {
+      signOut('Your name or PIN no longer works. Ask your main admin.');
+    }
+    throw e;
+  });
+}
+function errMsg(e) {
+  var m = String((e && e.message) || e || 'Something went wrong.');
+  if (!navigator.onLine) return 'No connection. Check your wifi or data and try again.';
+  if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed|network connection/i.test(m)) {
+    return "Couldn't reach the server. Check your connection and that the server link is right.";
+  }
+  return m.replace(/^(Exception|Error):\s*/i, '');
+}
+
+function load() {
+  if (S.loading || S.signedOut) return;
+  S.loading = true;
+  spin(true);
+  call('getData').then(function (d) {
+    if (!S.signedOut) applyData(d);
+  }).catch(function (e) {
+    if (S.signedOut) return;
+    if (!S.data) fatal(errMsg(e)); else toast(errMsg(e), 'err');
+  }).then(function () {
+    S.loading = false;
+    spin(false);
+  });
+}
+function applyData(d, fromCache) {
+  S.data = d;
+  if (!fromCache) { S.lastLoad = Date.now(); store.set('cache', d); }
+  fillPeriods();
+  render();
+  refreshSheet();
+}
+function spin(on) { $('#refreshBtn').classList.toggle('spin', on); }
+
+/* ================= period picker ================= */
+function fillPeriods() {
+  var set = {}; set[ymNow()] = 1;
+  if (S.period !== 'all') set[S.period] = 1;
+  (S.data ? S.data.tx : []).forEach(function (t) { if (validYmd(t.date)) set[t.date.slice(0, 7)] = 1; });
+  var months = Object.keys(set).sort().reverse();
+  var sel = $('#periodSel');
+  sel.innerHTML = months.map(function (m) { return '<option value="' + m + '">' + monthLabel(m) + '</option>'; }).join('') +
+    '<option value="all">All time</option>';
+  sel.value = S.period;
+}
+$('#periodSel').addEventListener('change', function (e) { S.period = e.target.value; fillPeriods(); render(); });
+
+/* ================= render ================= */
+function render() {
+  if (S.signedOut) return;
+  $$('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === S.tab); });
+  $('#period').hidden = S.tab === 'settings';
+  if (!S.data) { view.innerHTML = skeleton(); return; }
+  ({ home: renderHome, activity: renderActivity, people: renderPeople, settings: renderSettings })[S.tab]();
+}
+
+function skeleton() {
+  return '<div class="sk" style="height:178px;margin-top:4px"></div><div class="sk" style="height:50px"></div>' +
+    '<div class="sk" style="height:220px"></div><div class="sk" style="height:180px"></div>';
+}
+function fatal(msg) {
+  view.innerHTML = '<div class="fatal">' + icon('alert') + '<h2>Couldn\'t load your data</h2><p>' + esc(msg) + '</p>' +
+    '<button class="btn primary" data-act="refresh">Try again</button></div>';
+}
+function empty(msg) { return '<div class="empty">' + esc(msg) + '</div>'; }
+function card(title, body, link) {
+  var btn = '';
+  if (link) {
+    btn = link.indexOf('act:') === 0
+      ? '<button class="link" data-act="' + link.slice(4) + '">See all</button>'
+      : '<button class="link" data-tab="' + link + '">See all</button>';
+  }
+  return '<section class="card"><div class="card-h"><h2>' + esc(title) + '</h2>' + btn + '</div>' + body + '</section>';
+}
+
+function groupBy(list, getName) {
+  var map = {}, out = [];
+  list.forEach(function (t) {
+    var name = getName(t);
+    if (!name) return;
+    var k = key(name), e = map[k];
+    if (!e) { e = map[k] = { name: name.trim(), total: 0, count: 0, last: '' }; out.push(e); }
+    e.total += t.amount; e.count++;
+    if ((t.date || '') > e.last) e.last = t.date;
+  });
+  return out.sort(function (a, b) { return b.total - a.total; });
+}
+function groupPeople(list) { return groupBy(list, function (t) { return t.person; }); }
+function groupCats(list) { return groupBy(list, function (t) { return t.category || 'Uncategorized'; }); }
+
+// Sponsors give transfers; volunteers give commitments.
+var UNITS = { Sponsor: ['transfer', 'transfers'], Volunteer: ['commitment', 'commitments'], Out: ['payment', 'payments'] };
+function tone(g) { return g === 'Sponsor' ? 'sp' : g === 'Volunteer' ? 'vo' : ''; }
+function groupTag(g) { return g ? '<span class="tag ' + tone(g) + '">' + esc(g) + '</span>' : ''; }
+function roleTag(r) { return r === 'Main admin' ? '<span class="tag main">Main admin</span>' : '<span class="tag">Admin</span>'; }
+
+// mode: undefined = normal row, 'date' = also show the date, 'person' = inside a person's page (date as title)
+function txRow(t, mode) {
+  var isIn = t.type === 'In';
+  var title = mode === 'person' ? dayLabel(t.date) : (t.person || (isIn ? 'Unknown sender' : (t.category || 'Expense')));
+  var bits = [];
+  if (mode === 'date') bits.push(shortDate(t.date));
+  if (isIn && t.group && mode !== 'person') bits.push(t.group);
+  if (t.category && t.category !== title) bits.push(t.category);
+  if (t.method) bits.push(t.method);
+  if (t.note) bits.push(t.note);
+  else if (t.ref) bits.push('Ref ' + t.ref);
+  return '<button class="row" data-id="' + esc(t.id) + '">' +
+    '<span class="tx-ic ' + (isIn ? 'in' : 'out') + '">' + icon(isIn ? 'down' : 'up', 'sm') + '</span>' +
+    '<span class="row-main"><span class="row-t">' + esc(title) + (t.receipts && t.receipts.length ? ' ' + icon('clip', 'xs') : '') + '</span>' +
+    '<span class="row-s">' + esc(bits.join(' · ') || (isIn ? 'Money in' : 'Money out')) + '</span></span>' +
+    '<span class="row-end"><span class="row-a num ' + (isIn ? 'c-in' : 'c-out') + '">' + (isIn ? '+' : '−') + fmt(t.amount) + '</span>' +
+    (t.by ? '<span class="row-by">by ' + esc(firstName(t.by)) + '</span>' : '') + '</span></button>';
+}
+
+function barRows(rows, kind, group) {
+  var max = rows.reduce(function (m, r) { return Math.max(m, r.total); }, 0) || 1;
+  var isPerson = kind === 'person';
+  var unit = isPerson ? (UNITS[group] || UNITS.Sponsor) : UNITS.Out;
+  return '<div class="bars">' + rows.map(function (r) {
+    return '<button class="row" ' + (isPerson ? 'data-person="' : 'data-cat="') + esc(r.name) + '">' +
+      avatar(r.name, !isPerson) +
+      '<span class="row-main"><span class="row-top"><span class="row-t">' + esc(r.name) + '</span>' +
+      '<span class="row-a num">' + fmt(r.total) + '</span></span>' +
+      '<span class="bar ' + (isPerson ? tone(group) : 'o') + '"><i style="width:' + Math.max(3, r.total / max * 100).toFixed(1) + '%"></i></span>' +
+      '<span class="row-s">' + plural(r.count, unit[0], unit[1]) +
+      (r.last ? ' · last ' + esc(shortDate(r.last)) : '') + '</span></span></button>';
+  }).join('') + '</div>';
+}
+
+function groupTile(cls, label, list, unit, mode) {
+  return '<button class="gt ' + cls + '" data-act="ppl-' + mode + '"><span class="gt-k">' + esc(label) + '</span>' +
+    '<span class="gt-v num">' + fmt(total(list)) + '</span>' +
+    '<span class="gt-n">' + plural(groupPeople(list).length, 'person', 'people') + ' · ' + plural(list.length, unit[0], unit[1]) + '</span></button>';
+}
+
+/* ---------- Home ---------- */
+function renderHome() {
+  var all = S.data.tx, list = all.filter(inPeriod);
+  var ins = list.filter(function (t) { return t.type === 'In'; });
+  var outs = list.filter(function (t) { return t.type === 'Out'; });
+  var tin = total(ins), tout = total(outs);
+  var balance = total(all.filter(function (t) { return t.type === 'In'; })) - total(all.filter(function (t) { return t.type === 'Out'; }));
+  var sp = ins.filter(function (t) { return t.group === 'Sponsor'; });
+  var vo = ins.filter(function (t) { return t.group === 'Volunteer'; });
+  var loose = ins.filter(function (t) { return t.group !== 'Sponsor' && t.group !== 'Volunteer'; });
+  var topSp = groupPeople(sp).slice(0, 5), topVo = groupPeople(vo).slice(0, 5);
+  var cats = groupCats(outs).slice(0, 6);
+  var recent = list.slice().sort(byNewest).slice(0, 6);
+  var when = S.period === 'all' ? 'yet' : 'in ' + monthLabel(S.period);
+
+  view.innerHTML =
+    '<section class="hero">' +
+      '<div class="hero-k">Net · ' + esc(periodLabel()) + '</div>' +
+      '<div class="hero-v num">' + signed(tin - tout) + '</div>' +
+      '<div class="hero-split">' +
+        '<div class="hs"><span class="hs-k"><i class="dot i"></i>Money in</span><span class="hs-v num">' + fmt(tin) + '</span><span class="hs-n">' + plural(ins.length, 'entry', 'entries') + '</span></div>' +
+        '<div class="hs"><span class="hs-k"><i class="dot o"></i>Money out</span><span class="hs-v num">' + fmt(tout) + '</span><span class="hs-n">' + plural(outs.length, 'entry', 'entries') + '</span></div>' +
+      '</div>' +
+      (S.period !== 'all' ? '<div class="hero-foot"><span>Balance, all time</span><b class="num">' + signed(balance) + '</b></div>' : '') +
+    '</section>' +
+    '<div class="groups">' +
+      groupTile('sp', 'Sponsors', sp, UNITS.Sponsor, 'Sponsor') +
+      groupTile('vo', 'Volunteers', vo, UNITS.Volunteer, 'Volunteer') +
+    '</div>' +
+    (loose.length ? '<p class="ungrouped">' + plural(loose.length, 'entry', 'entries') + ' (' + fmt(total(loose)) + ') ' + (loose.length === 1 ? 'has' : 'have') +
+      ' no group yet. Open ' + (loose.length === 1 ? 'it' : 'them') + ' in Activity to choose Sponsor or Volunteer.</p>' : '') +
+    commitmentsCard() +
+    '<button class="share-row" data-act="share-summary">' + icon('share', 'sm') + 'Share ' + esc(S.period === 'all' ? 'all-time' : monthLabel(S.period)) + ' summary as a picture</button>' +
+    '<div class="quick">' +
+      '<button class="qbtn in" data-act="add-in">' + icon('down') + 'Money in</button>' +
+      '<button class="qbtn out" data-act="add-out">' + icon('up') + 'Money out</button>' +
+    '</div>' +
+    '<button class="share-row many" data-act="add-many">' + icon('list', 'sm') + 'Add several at once</button>' +
+    card('Top sponsors', topSp.length ? barRows(topSp, 'person', 'Sponsor') : empty('No sponsor money ' + when + '.'), topSp.length ? 'act:ppl-Sponsor' : '') +
+    card('Top volunteers', topVo.length ? barRows(topVo, 'person', 'Volunteer') : empty('No volunteer commitments ' + when + '.'), topVo.length ? 'act:ppl-Volunteer' : '') +
+    card('Spending by category', cats.length ? barRows(cats, 'cat') : empty('No expenses ' + when + '.'), '') +
+    card('Recent', recent.length ? recent.map(function (t) { return txRow(t, 'date'); }).join('') : empty('Nothing logged ' + when + '. Tap + to add an entry.'), recent.length ? 'activity' : '');
+}
+
+/* ---------- Activity ---------- */
+function renderActivity() {
+  var segs = [['all', 'All'], ['In', 'Money in'], ['Out', 'Money out']];
+  view.innerHTML =
+    '<div class="tools">' +
+      '<label class="search">' + icon('search', 'sm') + '<input id="actQ" type="search" placeholder="Search name, note, FT number" autocomplete="off" value="' + esc(S.act.q) + '"></label>' +
+      '<div class="seg" id="actSeg">' + segs.map(function (s) {
+        return '<button data-seg="' + s[0] + '" class="' + (S.act.type === s[0] ? 'on' : '') + '">' + s[1] + '</button>';
+      }).join('') + '</div>' +
+    '</div><div id="actList"></div>';
+  $('#actQ').addEventListener('input', function (e) { S.act.q = e.target.value; S.act.limit = 150; renderActList(); });
+  $('#actSeg').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-seg]'); if (!b) return;
+    S.act.type = b.dataset.seg; S.act.limit = 150;
+    $$('#actSeg button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    renderActList();
+  });
+  renderActList();
+}
+function renderActList() {
+  var q = S.act.q.trim().toLowerCase();
+  var list = S.data.tx.filter(inPeriod);
+  if (S.act.type !== 'all') list = list.filter(function (t) { return t.type === S.act.type; });
+  if (q) list = list.filter(function (t) {
+    return [t.refno, t.person, t.group, t.category, t.method, t.ref, t.note, t.by, t.amount].join(' ').toLowerCase().indexOf(q) >= 0;
+  });
+  list.sort(byNewest);
+  var tin = total(list.filter(function (t) { return t.type === 'In'; }));
+  var tout = total(list.filter(function (t) { return t.type === 'Out'; }));
+  var html = '<div class="sumline"><span>' + plural(list.length, 'entry', 'entries') + '</span>' +
+    '<span class="num c-in">+' + fmt(tin) + '</span><span class="num c-out">−' + fmt(tout) + '</span></div>';
+  if (!list.length) {
+    html += '<section class="card">' + empty(q ? 'Nothing matches "' + S.act.q.trim() + '" in ' + periodLabel() + '.' : 'No entries in ' + periodLabel() + '.') + '</section>';
+  } else {
+    html += '<section class="card">';
+    var cur = null;
+    list.slice(0, S.act.limit).forEach(function (t) {
+      if (t.date !== cur) { cur = t.date; html += '<div class="day">' + esc(dayLabel(cur)) + '</div>'; }
+      html += txRow(t);
+    });
+    html += '</section>';
+    if (list.length > S.act.limit) html += '<button class="more" data-act="more">Show more (' + (list.length - S.act.limit) + ' left)</button>';
+  }
+  $('#actList').innerHTML = html;
+}
+
+/* ---------- People ---------- */
+var PPL_SEGS = [['Sponsor', 'Sponsors'], ['Volunteer', 'Volunteers'], ['Team', 'Teams'], ['Out', 'Paid to']];
+function renderPeople() {
+  view.innerHTML =
+    '<div class="tools">' +
+      '<label class="search">' + icon('search', 'sm') + '<input id="pplQ" type="search" placeholder="Search people" autocomplete="off" value="' + esc(S.ppl.q) + '"></label>' +
+      '<div class="seg" id="pplSeg">' + PPL_SEGS.map(function (s) {
+        return '<button data-seg="' + s[0] + '" class="' + (S.ppl.mode === s[0] ? 'on' : '') + '">' + s[1] + '</button>';
+      }).join('') + '</div>' +
+    '</div><div id="pplList"></div>';
+  $('#pplQ').addEventListener('input', function (e) { S.ppl.q = e.target.value; renderPplList(); });
+  $('#pplSeg').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-seg]'); if (!b) return;
+    S.ppl.mode = b.dataset.seg;
+    $$('#pplSeg button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    renderPplList();
+  });
+  $('#pplList').addEventListener('click', function (e) {
+    var c = e.target.closest('[data-f]');
+    if (c) { S.ppl.filter = c.dataset.f; renderPplList(); }
+  });
+  renderPplList();
+}
+function renderPplList() {
+  var mode = S.ppl.mode, isOut = mode === 'Out', q = key(S.ppl.q);
+  if (mode === 'Team') return renderTeams(q);
+  if (mode === 'Volunteer' && S.period !== 'all') return renderPledgeList(q);
+  var unit = UNITS[mode] || UNITS.Sponsor, cls = isOut ? 'c-out' : 'c-' + tone(mode);
+  var rows = groupPeople(S.data.tx.filter(function (t) {
+    return inPeriod(t) && (isOut ? t.type === 'Out' : t.type === 'In' && t.group === mode);
+  }));
+  if (q) rows = rows.filter(function (r) { return key(r.name).indexOf(q) >= 0; });
+  var html = '<div class="sumline"><span>' + plural(rows.length, 'person', 'people') + '</span>' +
+    '<span class="num ' + cls + '">' + fmt(rows.reduce(function (s, r) { return s + r.total; }, 0)) + '</span></div>';
+  if (!rows.length) {
+    html += '<section class="card">' + empty(q ? 'No one matches "' + S.ppl.q.trim() + '".' :
+      (mode === 'Sponsor' ? 'No sponsor money in ' : mode === 'Volunteer' ? 'No volunteer commitments in ' : 'No payments to people in ') + periodLabel() + '.') + '</section>';
+  } else {
+    html += '<section class="card">' + rows.map(function (r) {
+      return '<button class="row" data-person="' + esc(r.name) + '">' + avatar(r.name) +
+        '<span class="row-main"><span class="row-t">' + esc(r.name) + '</span><span class="row-s">' +
+        plural(r.count, unit[0], unit[1]) + ' · last ' + esc(shortDate(r.last)) + '</span></span>' +
+        '<span class="row-a num ' + cls + '">' + fmt(r.total) + '</span></button>';
+    }).join('') + '</section>';
+  }
+  $('#pplList').innerHTML = html;
+}
+
+/* ---------- Pledges & teams ---------- */
+function personOf(name) {
+  var k = key(name);
+  return (S.data.people || []).filter(function (p) { return key(p.name) === k; })[0] || null;
+}
+// One month: every active volunteer with their pledge and what they gave, plus anyone else who gave as a volunteer.
+function pledgeBoard(ym) {
+  var map = {}, rows = [];
+  (S.data.people || []).forEach(function (p) {
+    if (p.group !== 'Volunteer' || p.status === 'Inactive') return;
+    map[key(p.name)] = { name: p.name, team: p.team, pledge: p.pledge || 0, given: 0, count: 0 };
+    rows.push(map[key(p.name)]);
+  });
+  S.data.tx.forEach(function (t) {
+    if (t.type !== 'In' || t.group !== 'Volunteer' || (t.date || '').slice(0, 7) !== ym || !t.person) return;
+    var k = key(t.person), r = map[k];
+    if (!r) {
+      var p = personOf(t.person);
+      r = map[k] = { name: t.person.trim(), team: p ? p.team : '', pledge: p ? p.pledge || 0 : 0, given: 0, count: 0 };
+      rows.push(r);
+    }
+    r.given += t.amount; r.count++;
+  });
+  rows.forEach(function (r) { r.state = r.given <= 0 ? 'none' : (r.pledge > 0 && r.given < r.pledge ? 'partial' : 'paid'); });
+  return rows;
+}
+function boardTotals(rows) {
+  return {
+    gave: rows.filter(function (r) { return r.given > 0; }).length,
+    given: rows.reduce(function (s, r) { return s + r.given; }, 0),
+    pledged: rows.reduce(function (s, r) { return s + r.pledge; }, 0)
+  };
+}
+// Home card: how many volunteers have given this month.
+function commitmentsCard() {
+  if (S.period === 'all') return '';
+  var rows = pledgeBoard(S.period);
+  if (!rows.length) return '';
+  var t = boardTotals(rows), pct = t.pledged ? Math.min(100, t.given / t.pledged * 100) : 0;
+  return '<section class="card pad commit"><h2>Commitments · ' + esc(monthLabel(S.period)) + '</h2>' +
+    '<p class="commit-big"><b class="num">' + t.gave + '</b> of ' + rows.length + ' volunteers have given</p>' +
+    (t.pledged ? '<span class="bar vo big"><i style="width:' + pct.toFixed(1) + '%"></i></span>' +
+      '<p class="row-s commit-sub">' + fmt(t.given) + ' of ' + fmt(t.pledged) + ' pledged</p>' : '') +
+    (t.gave < rows.length ? '<button class="link" data-act="ppl-notyet">See who hasn\'t given yet</button>'
+      : '<p class="row-s commit-sub">Everyone has given this month.</p>') +
+  '</section>';
+}
+function teamLine(team) { return team ? esc(team) : 'No team'; }
+function renderPledgeList(q) {
+  var rows = pledgeBoard(S.period), t = boardTotals(rows), f = S.ppl.filter || 'all';
+  var html = '<div class="sumline"><span>' + t.gave + ' of ' + rows.length + ' gave' + (t.pledged ? ' · ' + fmt(t.pledged) + ' pledged' : '') + '</span>' +
+    '<span class="num c-vo">' + fmt(t.given) + '</span></div>' +
+    '<div class="chips filt">' + [['all', 'All'], ['notyet', 'Not yet given'], ['gave', 'Gave']].map(function (c) {
+      return '<button type="button" class="chip' + (f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>';
+    }).join('') + '</div>';
+  var list = rows.filter(function (r) { return f === 'all' || (f === 'notyet' ? r.given <= 0 : r.given > 0); });
+  if (q) list = list.filter(function (r) { return key(r.name).indexOf(q) >= 0 || key(r.team).indexOf(q) >= 0; });
+  list.sort(function (a, b) { return (b.given > 0) - (a.given > 0) || b.given - a.given || a.name.localeCompare(b.name); });
+  if (f === 'notyet') list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  if (!list.length) {
+    html += '<section class="card">' + empty(q ? 'No one matches "' + S.ppl.q.trim() + '".' :
+      f === 'notyet' ? 'Everyone has given in ' + periodLabel() + '.' : 'No volunteers yet. They appear here after their first entry.') + '</section>';
+  } else {
+    html += '<section class="card">' + list.map(function (r) {
+      var sub = [teamLine(r.team)];
+      if (r.pledge) sub.push('pledged ' + fmt(r.pledge));
+      var right = r.state === 'none' ? '<span class="pill none">Not yet</span>'
+        : '<span class="row-end"><span class="row-a num c-vo">' + fmt(r.given) + '</span>' +
+          (r.state === 'partial' ? '<span class="pill part">' + fmt(r.pledge - r.given) + ' short</span>' : '') + '</span>';
+      return '<button class="row" data-person="' + esc(r.name) + '">' + avatar(r.name) +
+        '<span class="row-main"><span class="row-t">' + esc(r.name) + '</span><span class="row-s">' + sub.join(' · ') + '</span></span>' + right + '</button>';
+    }).join('') + '</section>';
+  }
+  $('#pplList').innerHTML = html;
+}
+function teamNames() {
+  var teams = ((S.data.lists || {}).teams || []).slice();
+  (S.data.people || []).forEach(function (p) { if (p.team && teams.indexOf(p.team) < 0) teams.push(p.team); });
+  return teams;
+}
+function teamMembers(team) {
+  return (S.data.people || []).filter(function (p) { return p.team === team; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+}
+function membersTotal(members) {
+  var keys = {};
+  members.forEach(function (m) { keys[key(m.name)] = 1; });
+  return total(S.data.tx.filter(function (t) { return t.type === 'In' && inPeriod(t) && keys[key(t.person)]; }));
+}
+function renderTeams(q) {
+  var teams = teamNames().filter(function (t) { return !q || key(t).indexOf(q) >= 0; });
+  var html = '<div class="sumline"><span>' + plural(teams.length, 'team', 'teams') + ' · ' + esc(periodLabel()) + '</span></div>';
+  if (!teams.length) {
+    html += '<section class="card">' + empty(q ? 'No team matches "' + S.ppl.q.trim() + '".' : 'No teams yet. Add them in Settings, then give people a team.') + '</section>';
+  } else {
+    html += '<section class="card">' + teams.map(function (team) {
+      var members = teamMembers(team);
+      var board = S.period !== 'all' ? pledgeBoard(S.period).filter(function (r) { return r.team === team; }) : [];
+      var sub = plural(members.length, 'member', 'members') + (board.length ? ' · ' + boardTotals(board).gave + ' of ' + board.length + ' gave' : '');
+      return '<button class="row" data-team="' + esc(team) + '">' + avatar(team, true) +
+        '<span class="row-main"><span class="row-t">' + esc(team) + '</span><span class="row-s">' + sub + '</span></span>' +
+        '<span class="row-a num c-in">' + fmt(membersTotal(members)) + '</span></button>';
+    }).join('') + '</section>';
+    var loose = (S.data.people || []).filter(function (p) { return !p.team && p.group === 'Volunteer'; }).length;
+    if (loose) html += '<p class="hint teams-hint">' + plural(loose, 'volunteer has', 'volunteers have') + ' no team yet. Open a person to give them one.</p>';
+  }
+  $('#pplList').innerHTML = html;
+}
+function teamSheet(team) {
+  return {
+    kind: 'team',
+    render: function () {
+      var members = teamMembers(team), month = S.period !== 'all' ? S.period : ymNow();
+      var board = {};
+      pledgeBoard(month).forEach(function (r) { board[key(r.name)] = r; });
+      var gave = members.filter(function (m) { return board[key(m.name)] && board[key(m.name)].given > 0; }).length;
+      var stats = [['Gave · ' + periodLabel(), fmt(membersTotal(members)), 'c-in'], ['Members who gave · ' + SHORT_M[+month.slice(5) - 1], gave + ' of ' + members.length, '']];
+      return {
+        title: team,
+        body: '<div class="stats">' + stats.map(function (s) {
+            return '<div class="stat"><span>' + esc(s[0]) + '</span><b class="num ' + s[2] + '">' + s[1] + '</b></div>';
+          }).join('') + '</div>' +
+          '<section class="card">' + (members.length ? members.map(function (m) {
+            var r = board[key(m.name)], given = r ? r.given : 0;
+            var sub = [m.group || 'No group'];
+            if (m.pledge) sub.push('pledged ' + fmt(m.pledge));
+            if (m.status === 'Inactive') sub.push('inactive');
+            return '<button class="row" data-person="' + esc(m.name) + '">' + avatar(m.name) +
+              '<span class="row-main"><span class="row-t">' + esc(m.name) + '</span><span class="row-s">' + esc(sub.join(' · ')) + '</span></span>' +
+              (given > 0 ? '<span class="row-a num c-vo">' + fmt(given) + '</span>' : (m.status === 'Inactive' ? '' : '<span class="pill none">Not yet</span>')) + '</button>';
+          }).join('') : empty('No one in this team yet. Open a person and choose this team.')) + '</section>' +
+          '<p class="hint teams-hint">Amounts and "not yet" are for ' + esc(monthLabel(month)) + '.</p>'
+      };
+    }
+  };
+}
+// Edit someone's group, team, monthly pledge and status (saved to the People tab).
+function personEditSheet(name) {
+  var p = personOf(name) || { name: name, group: '', team: '', pledge: 0, status: 'Active', note: '' };
+  var f = { group: p.group || '', team: p.team || '', pledge: p.pledge ? formatAmount(p.pledge, true) : '', status: p.status || 'Active', note: p.note || '' };
+  var busy = false;
+  return {
+    kind: 'form',
+    render: function () {
+      var teams = teamNames();
+      return {
+        title: p.name,
+        body:
+          '<div class="fld"><span class="lbl">Group</span><div class="chips" id="peGroup"></div></div>' +
+          '<div class="fld"><label for="peTeam">Team</label><select id="peTeam"><option value="">No team</option>' +
+            teams.map(function (t) { return '<option' + (t === f.team ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>' +
+            '<span class="hint">Add or rename teams in Settings.</span></div>' +
+          '<div class="fld"><label for="pePledge">Monthly pledge</label><div class="amt sm"><span class="cur">₱</span>' +
+            '<input id="pePledge" inputmode="decimal" placeholder="0.00" autocomplete="off" value="' + esc(f.pledge) + '"></div>' +
+            '<span class="hint">How much they promised to give each month. Leave empty if none.</span></div>' +
+          '<div class="fld"><span class="lbl">Status</span><div class="seg" id="peStatus">' +
+            '<button type="button" data-v="Active">Active</button><button type="button" data-v="Inactive">Inactive</button></div>' +
+            '<span class="hint">Inactive people aren\'t listed as "not yet given".</span></div>' +
+          '<div class="fld"><label for="peNote">Note</label><textarea id="peNote" rows="2" placeholder="Optional">' + esc(f.note) + '</textarea></div>' +
+          '<p class="err" id="peErr" hidden></p>',
+        foot: '<button class="btn primary" id="peSave" type="button">Save</button>',
+        mount: function (el) {
+          var groups = S.data.groups || ['Sponsor', 'Volunteer'];
+          function draw() {
+            $('#peGroup', el).innerHTML = groups.map(function (g) {
+              return '<button type="button" class="chip' + (f.group === g ? ' on' : '') + '" data-v="' + esc(g) + '">' + esc(g) + '</button>';
+            }).join('');
+            $$('#peStatus button', el).forEach(function (b) { b.className = b.dataset.v === f.status ? 'on' : ''; });
+          }
+          $('#peGroup', el).addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (b) { f.group = b.dataset.v; draw(); } });
+          $('#peStatus', el).addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (b) { f.status = b.dataset.v; draw(); } });
+          $('#peTeam', el).addEventListener('change', function (e) { f.team = e.target.value; });
+          $('#peNote', el).addEventListener('input', function (e) { f.note = e.target.value; });
+          bindAmount($('#pePledge', el), function (v) { f.pledge = v; });
+          var save = $('#peSave', el), err = $('#peErr', el);
+          save.addEventListener('click', function () {
+            if (busy) return;
+            busy = true; save.disabled = true; save.textContent = 'Saving…'; err.hidden = true;
+            call('savePerson', { name: p.name, group: f.group, team: f.team, pledge: amountNumber(f.pledge) || '', status: f.status, note: f.note.trim() })
+              .then(function (d) { S.stack.pop(); applyData(d); toast('Saved ' + p.name); })
+              .catch(function (e) { busy = false; save.disabled = false; save.textContent = 'Save'; err.textContent = errMsg(e); err.hidden = false; });
+          });
+          draw();
+        }
+      };
+    }
+  };
+}
+
+/* ---------- Settings ---------- */
+var LISTS = [['income', 'Money in categories'], ['expense', 'Money out categories'], ['methods', 'Payment methods'], ['teams', 'Teams']];
+function isMain() { return !!S.data && S.data.role === 'Main admin'; }
+
+function renderSettings() {
+  if ($('#setRoot')) { // already open: refresh the parts without wiping anything being typed
+    drawAccount(); drawAppearance(); drawAdmins(); if (!S.listDraft) drawLists(); drawLog(); drawData();
+    return;
+  }
+  view.innerHTML = '<div id="setRoot">' +
+    '<section class="card pad"><div id="setAccount"></div>' +
+      '<div class="quick tight"><button class="btn ghost" data-act="pin-form">' + icon('key') + 'Change PIN</button>' +
+      '<button class="btn ghost" data-act="signout">' + icon('out') + 'Sign out</button></div>' +
+      '<div class="inline-form" id="pinForm" hidden>' +
+        '<div class="fld"><label for="pinNew">New PIN (4 to 12 digits)</label><input id="pinNew" type="password" inputmode="numeric" autocomplete="new-password"></div>' +
+        '<div class="fld"><label for="pinNew2">Type it again</label><input id="pinNew2" type="password" inputmode="numeric" autocomplete="new-password"></div>' +
+        '<p class="err" id="pinErr" hidden></p>' +
+        '<button class="btn primary" data-act="pin-save">Save new PIN</button>' +
+      '</div>' +
+    '</section>' +
+    '<section class="card pad"><div class="set-h"><h2>Appearance</h2></div><div id="appearance"></div></section>' +
+    installTip() +
+    '<section class="card pad"><div class="set-h"><h2>Admins</h2><span id="adminAddBtn"></span></div>' +
+      '<p class="muted small" id="adminNote"></p>' +
+      '<div class="set-list" id="adminList"></div>' +
+      '<div class="inline-form" id="addForm" hidden>' +
+        '<div class="fld"><label for="newName">Name</label><input id="newName" autocapitalize="words" autocomplete="off" placeholder="e.g. Bea Cruz"></div>' +
+        '<div class="fld"><label for="newPin">PIN (optional)</label><input id="newPin" inputmode="numeric" autocomplete="off" placeholder="Leave empty to make one up"></div>' +
+        '<p class="err" id="addErr" hidden></p>' +
+        '<button class="btn primary" data-act="admin-add">Add admin</button>' +
+      '</div>' +
+      '<div class="pinbox" id="pinReveal" hidden></div>' +
+    '</section>' +
+    '<section class="card pad"><div class="set-h"><h2>Categories & methods</h2></div><div id="listEditor"></div></section>' +
+    '<section class="card pad"><div class="set-h"><h2>Recent changes</h2></div><div id="logList"></div></section>' +
+    '<section class="card pad" id="dataCard"></section>' +
+  '</div>';
+  drawAccount(); drawAppearance(); drawAdmins(); drawLists(); drawLog(); drawData();
+}
+
+function drawAccount() {
+  var el = $('#setAccount'); if (!el) return;
+  el.innerHTML = '<div class="me-row">' + avatar(S.data.me || '?') + '<div class="row-main"><span class="row-t">' + esc(S.data.me) + '</span>' +
+    '<span class="row-s">' + roleTag(S.data.role) + '</span></div></div>';
+}
+
+function drawAdmins() {
+  var list = $('#adminList'); if (!list) return;
+  var main = isMain();
+  var mainName = (S.admins || []).filter(function (a) { return a.role === 'Main admin'; }).map(function (a) { return a.name; })[0];
+  $('#adminAddBtn').innerHTML = main ? '<button class="mini" data-act="admin-add-form">' + icon('plus', 'sm') + 'Add</button>' : '';
+  $('#adminNote').textContent = main
+    ? 'Admins can log, edit and delete entries and change the lists below. Every change shows who made it. Only you can add or remove admins.'
+    : 'Only the main admin' + (mainName ? ' (' + mainName + ')' : '') + ' can add or remove admins.';
+  if (!S.admins) { list.innerHTML = '<p class="muted small">Loading…</p>'; return; }
+  list.innerHTML = S.admins.map(function (a) {
+    var me = key(a.name) === key(S.data.me);
+    return '<div class="set-row">' + avatar(a.name) +
+      '<div class="row-main"><span class="row-t">' + esc(a.name) + (me ? ' (you)' : '') + '</span>' +
+      '<span class="row-s">' + roleTag(a.role) + (a.hasPin ? '' : ' · no PIN yet') + '</span></div>' +
+      (main && a.role !== 'Main admin'
+        ? '<div class="set-acts"><button class="mini" data-act="admin-reset" data-name="' + esc(a.name) + '">Reset PIN</button>' +
+          '<button class="mini danger" data-act="admin-remove" data-name="' + esc(a.name) + '">Remove</button></div>'
+        : '') +
+      '</div>';
+  }).join('');
+}
+
+function drawLists() {
+  var box = $('#listEditor'); if (!box) return;
+  var L = S.listDraft || S.data.lists;
+  box.innerHTML = LISTS.map(function (p) {
+    return '<div class="lists-h">' + p[1] + '</div><div class="chips">' + (L[p[0]] || []).map(function (c, i) {
+      return '<button type="button" class="chip x" data-act="list-del" data-list="' + p[0] + '" data-i="' + i + '" aria-label="Remove ' + esc(c) + '">' +
+        esc(c) + '<i aria-hidden="true">×</i></button>';
+    }).join('') + '</div>' +
+    '<div class="addrow"><input id="add-' + p[0] + '" placeholder="Add new…" autocomplete="off" aria-label="Add to ' + p[1] + '">' +
+    '<button class="mini" data-act="list-add" data-list="' + p[0] + '">Add</button></div>';
+  }).join('') +
+  (S.listDraft
+    ? '<div class="quick tight"><button class="btn ghost" data-act="lists-cancel">Discard</button><button class="btn primary" data-act="lists-save">Save changes</button></div>'
+    : '<p class="muted small">Tap a choice to remove it. Changes apply for everyone.</p>');
+  LISTS.forEach(function (p) {
+    $('#add-' + p[0]).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); listAdd(p[0]); } });
+  });
+}
+function listDraft() {
+  if (!S.listDraft) S.listDraft = JSON.parse(JSON.stringify(S.data.lists));
+  if (!S.listDraft.teams) S.listDraft.teams = [];
+  return S.listDraft;
+}
+function listAdd(k) {
+  var input = $('#add-' + k), v = input.value.trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!v) { input.focus(); return; }
+  var L = listDraft();
+  if (L[k].some(function (x) { return key(x) === key(v); })) { toast('That\'s already in the list'); return; }
+  L[k].push(v);
+  drawLists();
+  $('#add-' + k).focus();
+}
+function listDel(k, i) {
+  var L = listDraft();
+  if (L[k].length <= 1 && k !== 'teams') { toast('Keep at least one choice'); return; }
+  L[k].splice(i, 1);
+  drawLists();
+}
+function saveListsNow(el) {
+  el.disabled = true; el.textContent = 'Saving…';
+  call('saveLists', S.listDraft).then(function (lists) {
+    S.data.lists = lists; S.listDraft = null;
+    store.set('cache', S.data);
+    drawLists(); toast('Lists saved'); loadExtras();
+  }).catch(function (e) {
+    toast(errMsg(e), 'err');
+    el.disabled = false; el.textContent = 'Save changes';
+  });
+}
+
+function drawLog() {
+  var box = $('#logList'); if (!box) return;
+  if (!S.log) { box.innerHTML = '<p class="muted small">Loading…</p>'; return; }
+  if (!S.log.length) { box.innerHTML = '<p class="muted small">Nothing yet. Every add, edit and delete shows up here with who did it.</p>'; return; }
+  var items = S.log.slice(0, S.logLimit || 15);
+  box.innerHTML = '<div class="log">' + items.map(function (l) {
+    return '<div class="log-item"><div><span class="who">' + esc(l.who) + '</span> ' + esc(l.action.charAt(0).toLowerCase() + l.action.slice(1)) +
+      ' <span class="when">· ' + esc(logWhen(l.when)) + '</span></div>' +
+      (l.details ? '<div class="det">' + esc(l.details) + '</div>' : '') + '</div>';
+  }).join('') + '</div>' +
+  (S.log.length > items.length ? '<button class="more" data-act="log-more">Show more</button>' : '');
+}
+function logWhen(s) {
+  var d = String(s).slice(0, 10), hm = String(s).slice(11).split(':').map(Number);
+  if (!validYmd(d) || hm.length < 2) return s;
+  var time = ((hm[0] % 12) || 12) + ':' + pad(hm[1]) + (hm[0] < 12 ? ' AM' : ' PM');
+  return (d === todayStr() ? 'Today' : shortDate(d)) + ', ' + time;
+}
+
+function drawData() {
+  var el = $('#dataCard'); if (!el) return;
+  var d = S.data;
+  function count(g) { return groupPeople(d.tx.filter(function (t) { return t.type === 'In' && t.group === g; })).length; }
+  el.innerHTML = '<h2>Your data</h2>' +
+    '<p class="muted" style="margin:6px 0 0">Saved in the Google Sheet: ' + plural(d.tx.length, 'entry', 'entries') + ', ' +
+    plural(count('Sponsor'), 'sponsor', 'sponsors') + ', ' + plural(count('Volunteer'), 'volunteer', 'volunteers') + '.</p>' +
+    (d.sheetUrl ? '<a class="btn ghost" href="' + esc(d.sheetUrl) + '" target="_blank" rel="noopener">' + icon('sheet') + 'Open Google Sheet</a>' : '') +
+    '<button class="btn ghost" data-act="refresh">' + icon('refresh') + 'Refresh now</button>' +
+    '<p class="muted small" style="margin:10px 0 0;text-align:center">' +
+    (S.lastLoad ? 'Updated ' + new Date(S.lastLoad).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Showing saved copy, updating…') + '</p>';
+}
+
+function loadExtras() {
+  if (S.signedOut || !S.data) return;
+  call('getAdmins').then(function (a) { S.admins = a; drawAdmins(); }).catch(function () {});
+  call('getLog').then(function (l) { S.log = l; drawLog(); }).catch(function () {});
+}
+
+function toggleForm(sel, focusSel) {
+  var f = $(sel); if (!f) return;
+  f.hidden = !f.hidden;
+  if (!f.hidden) $(focusSel).focus();
+}
+// First tap arms a risky button ("Tap again"); the second tap goes ahead.
+function confirmTap(el) {
+  if (el.dataset.armed) return true;
+  var label = el.textContent;
+  el.dataset.armed = '1'; el.textContent = 'Tap again'; el.classList.add('armed');
+  setTimeout(function () {
+    if (el.isConnected && el.dataset.armed) { delete el.dataset.armed; el.textContent = label; el.classList.remove('armed'); }
+  }, 4000);
+  return false;
+}
+function adminCall(el, fn, args, done) {
+  el.disabled = true; el.textContent = 'Working…';
+  call.apply(null, [fn].concat(args)).then(function (r) { done(r); loadExtras(); })
+    .catch(function (e) { toast(errMsg(e), 'err'); })
+    .then(function () { drawAdmins(); });
+}
+function addAdmin(el) {
+  var name = $('#newName').value.trim(), pin = $('#newPin').value.trim(), err = $('#addErr');
+  function bad(m) { err.textContent = m; err.hidden = false; }
+  if (name.length < 2) return bad('Enter the new admin\'s name.');
+  if (pin && !/^\d{4,12}$/.test(pin)) return bad('A PIN must be 4 to 12 digits. Or leave it empty and one is made for you.');
+  err.hidden = true; el.disabled = true; el.textContent = 'Adding…';
+  call('addAdmin', name, pin).then(function (r) {
+    S.admins = r.admins; drawAdmins();
+    $('#newName').value = ''; $('#newPin').value = ''; $('#addForm').hidden = true;
+    revealPin('Added', r.name, r.pin);
+    loadExtras();
+  }).catch(function (e) { bad(errMsg(e)); })
+    .then(function () { el.disabled = false; el.textContent = 'Add admin'; });
+}
+function revealPin(lead, name, pin) {
+  var box = $('#pinReveal'); if (!box) return;
+  box.innerHTML = esc(lead) + ' · PIN for <b>' + esc(name) + '</b><b class="pin num">' + esc(pin) + '</b>' +
+    '<span class="small">Tell them this PIN yourself, by call or in a different chat from the invite. It\'s also in the Users tab of the Google Sheet.</span>' +
+    '<div class="quick tight"><button class="btn ghost" data-act="invite" data-name="' + esc(name) + '">' + icon('send') + 'Copy invite</button>' +
+    '<button class="btn ghost" data-act="pin-done">Done</button></div>' +
+    '<textarea class="invite" id="inviteBox" readonly hidden></textarea>';
+  box.hidden = false;
+  box.scrollIntoView({ block: 'nearest' });
+}
+function savePin(el) {
+  var a = $('#pinNew').value.trim(), b = $('#pinNew2').value.trim(), err = $('#pinErr');
+  function bad(m) { err.textContent = m; err.hidden = false; }
+  if (!/^\d{4,12}$/.test(a)) return bad('A PIN must be 4 to 12 digits.');
+  if (a !== b) return bad('The two PINs don\'t match.');
+  err.hidden = true; el.disabled = true; el.textContent = 'Saving…';
+  call('changePin', a).then(function () {
+    store.set('pin', a);
+    $('#pinNew').value = ''; $('#pinNew2').value = ''; $('#pinForm').hidden = true;
+    toast('PIN changed. Use it next time you sign in.');
+    loadExtras();
+  }).catch(function (e) { bad(errMsg(e)); })
+    .then(function () { el.disabled = false; el.textContent = 'Save new PIN'; });
+}
+
+// Settings and group buttons. Returns true when it handled the tap.
+function settingsAct(name, el) {
+  switch (name) {
+    case 'ppl-Sponsor':
+    case 'ppl-Volunteer':
+    case 'ppl-notyet':
+      S.ppl.mode = name === 'ppl-Sponsor' ? 'Sponsor' : 'Volunteer'; S.ppl.q = ''; S.tab = 'people';
+      S.ppl.filter = name === 'ppl-notyet' ? 'notyet' : 'all';
+      if (S.stack.length) { S.stack = []; drawSheet(); }
+      render(); view.scrollTop = 0; return true;
+    case 'person-edit': pushSheet(personEditSheet(el.dataset.name)); return true;
+    case 'pin-form': toggleForm('#pinForm', '#pinNew'); return true;
+    case 'pin-save': savePin(el); return true;
+    case 'admin-add-form': $('#pinReveal').hidden = true; toggleForm('#addForm', '#newName'); return true;
+    case 'admin-add': addAdmin(el); return true;
+    case 'admin-reset':
+      if (confirmTap(el)) adminCall(el, 'resetPin', [el.dataset.name], function (r) { revealPin('New PIN', r.name, r.pin); });
+      return true;
+    case 'admin-remove':
+      if (confirmTap(el)) {
+        var who = el.dataset.name;
+        adminCall(el, 'removeAdmin', [who], function (r) { S.admins = r.admins; $('#pinReveal').hidden = true; toast(who + ' can no longer sign in'); });
+      }
+      return true;
+    case 'invite': copyInvite(el.dataset.name || ''); return true;
+    case 'pin-done': $('#pinReveal').hidden = true; return true;
+    case 'list-add': listAdd(el.dataset.list); return true;
+    case 'list-del': listDel(el.dataset.list, +el.dataset.i); return true;
+    case 'lists-cancel': S.listDraft = null; drawLists(); return true;
+    case 'lists-save': saveListsNow(el); return true;
+    case 'log-more': S.logLimit = 60; drawLog(); return true;
+  }
+  return false;
+}
+
+function appLink() { return location.origin + location.pathname.replace(/index\.html$/, ''); }
+function inviteText(name) {
+  return 'You\'re invited to be an admin on Finance Tracker.\n\n' +
+    '1. On your phone, open: ' + appLink() + '\n' +
+    '2. Add it to your home screen.\n   iPhone (Safari): Share button > Add to Home Screen\n   Android (Chrome): menu > Install app / Add to Home screen\n' +
+    '3. Open Finance Tracker from your home screen.\n' +
+    (CONFIG_API ? '' : '4. Paste this server link:\n' + apiUrl() + '\n') +
+    (CONFIG_API ? '4' : '5') + '. Sign in with your name' + (name ? ' (' + name + ')' : '') + ' and the PIN I send you.';
+}
+function copyInvite(name) {
+  var text = inviteText(name), box = $('#inviteBox');
+  function fallback() {
+    if (!box) return;
+    box.value = text; box.hidden = false; box.focus(); box.select();
+    toast('Select all and copy the message');
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () { toast('Invite copied. Paste it into a message.'); }, fallback);
+  } else fallback();
+}
+
+/* ================= install & sign in ================= */
+var installEvt = null;
+window.addEventListener('beforeinstallprompt', function (e) {
+  e.preventDefault();
+  installEvt = e;
+  if (S.signedOut) showLogin();
+  else if (S.tab === 'settings') { view.innerHTML = ''; render(); }
+});
+window.addEventListener('appinstalled', function () { installEvt = null; toast('Installed. Open Finance Tracker from your home screen.'); });
+function isStandalone() {
+  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+}
+function isIOS() {
+  if (/Android/i.test(navigator.userAgent)) return false;
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+function installTip() {
+  if (isStandalone()) return '';
+  var body;
+  if (installEvt) body = 'Put Finance Tracker on your home screen so it opens like a normal app.<button class="btn primary" data-act="install">' + icon('plus') + 'Install app</button>';
+  else if (isIOS()) body = 'In Safari, tap the <b>Share</b> button, then <b>Add to Home Screen</b>. Then open the app from your home screen and sign in there. iPhone keeps the installed app separate from Safari.';
+  else body = 'Open the browser menu (⋮) and tap <b>Install app</b> or <b>Add to Home screen</b>.';
+  return '<div class="tip">' + icon('phone') + '<div><b>Install the app</b><br>' + body + '</div></div>';
+}
+
+function showLogin(msg) {
+  S.signedOut = true;
+  S.stack = []; drawSheet();
+  document.body.classList.add('out');
+  var needApi = !CONFIG_API;
+  var keepPin = $('#lgPin') ? $('#lgPin').value : '';
+  var keepName = $('#lgName') ? $('#lgName').value : store.get('name', '');
+  var keepApi = $('#lgApi') ? $('#lgApi').value : store.get('api', '');
+  view.innerHTML = '<div class="login">' +
+    '<img class="login-ic" src="icon-192.png" alt="">' +
+    '<h1>Finance Tracker</h1><p class="sub">Sign in with your name and PIN.</p>' +
+    installTip() +
+    (needApi ? '<div class="fld"><label for="lgApi">Server link</label><input id="lgApi" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(keepApi) + '">' +
+      '<span class="hint">Your main admin sends you this link. It ends in /exec.</span></div>' : '') +
+    '<div class="fld"><label for="lgName">Your name</label><input id="lgName" autocomplete="username" autocapitalize="words" placeholder="As your main admin wrote it" value="' + esc(keepName) + '"></div>' +
+    '<div class="fld"><label for="lgPin">PIN</label><input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Your PIN" value="' + esc(keepPin) + '"></div>' +
+    '<p class="err" id="lgErr"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</p>' +
+    '<button class="btn primary" id="lgGo" type="button">Sign in</button></div>';
+  view.scrollTop = 0;
+
+  var go = $('#lgGo'), err = $('#lgErr');
+  function fail(m) { err.textContent = m; err.hidden = false; go.disabled = false; go.textContent = 'Sign in'; }
+  function submit() {
+    var api = needApi ? $('#lgApi').value.trim() : CONFIG_API;
+    var name = $('#lgName').value.trim();
+    var pin = $('#lgPin').value.trim();
+    if (!API_RE.test(api)) return fail('That server link doesn\'t look right. It starts with https://script.google.com/ and ends in /exec.');
+    if (!name) return fail('Enter your name.');
+    if (pin.length < 4) return fail('Enter your PIN (at least 4 digits).');
+    go.disabled = true; go.textContent = 'Signing in…'; err.hidden = true;
+    request('whoami', [], { api: api, name: name, pin: pin }).then(function (me) {
+      if (needApi) store.set('api', api);
+      store.set('name', me.name);
+      store.set('pin', pin);
+      S.signedOut = false; S.admins = null; S.log = null; S.listDraft = null;
+      document.body.classList.remove('out');
+      S.tab = 'home'; S.data = null;
+      fillPeriods(); render(); load();
+    }).catch(function (e) { fail(errMsg(e)); });
+  }
+  go.addEventListener('click', submit);
+  view.querySelectorAll('input').forEach(function (i) {
+    i.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+  });
+}
+function signOut(msg) {
+  store.set('pin', '');
+  store.set('cache', null);
+  S.data = null; S.admins = null; S.log = null; S.listDraft = null; S.receipts = {};
+  closeViewer();
+  showLogin(msg);
+}
+
+/* ================= full-screen sheets ================= */
+function pushSheet(s) { S.stack.push(s); drawSheet(); }
+function popSheet() { S.stack.pop(); drawSheet(); }
+function refreshSheet() {
+  var top = S.stack[S.stack.length - 1];
+  if (!top || top.kind !== 'form') drawSheet(); // never wipe a form someone is typing in
+}
+function drawSheet() {
+  var el = $('#sheet'), top = S.stack[S.stack.length - 1];
+  if (!top) {
+    if (el.hidden) return;
+    el.classList.remove('open');
+    setTimeout(function () { if (!S.stack.length) { el.hidden = true; el.innerHTML = ''; } }, 260);
+    return;
+  }
+  var r = top.render();
+  var back = S.stack.length > 1;
+  el.innerHTML = '<div class="sh-in">' +
+    '<div class="sh-head"><button class="icon-btn" data-act="close" aria-label="' + (back ? 'Back' : 'Close') + '">' + icon(back ? 'left' : 'x') + '</button>' +
+    '<h1>' + esc(r.title) + '</h1><span class="sh-sp"></span></div>' +
+    '<div class="sh-body">' + r.body + '</div>' +
+    (r.foot ? '<div class="sh-foot">' + r.foot + '</div>' : '') + '</div>';
+  var wasHidden = el.hidden;
+  el.hidden = false;
+  if (wasHidden) { void el.offsetWidth; }
+  el.classList.add('open');
+  if (r.mount) r.mount(el);
+}
+
+/* ---------- person detail ---------- */
+function personSheet(name) {
+  return {
+    kind: 'person',
+    render: function () {
+      var k = key(name);
+      var mine = S.data.tx.filter(function (t) { return key(t.person) === k; }).sort(byNewest);
+      var shown = mine.length ? mine[0].person : name;
+      var isIn = function (t) { return t.type === 'In'; };
+      var inAll = total(mine.filter(isIn));
+      var outAll = total(mine.filter(function (t) { return t.type === 'Out'; }));
+      var inP = total(mine.filter(function (t) { return isIn(t) && inPeriod(t); }));
+      var nIn = mine.filter(isIn).length;
+      var info = personOf(shown) || personOf(name);
+      if (info) shown = info.name;
+      var grp = (info && info.group) || (mine.filter(function (t) { return isIn(t) && t.group; })[0] || {}).group || '';
+      var unit = UNITS[grp] || UNITS.Sponsor, cls = grp ? 'c-' + tone(grp) : 'c-in';
+      var stats = [];
+      if (S.period !== 'all') stats.push(['Gave · ' + SHORT_M[+S.period.slice(5) - 1] + ' ' + S.period.slice(0, 4), fmt(inP), cls,
+        info && info.pledge ? (inP >= info.pledge ? 'Pledge met' : inP > 0 ? fmt(info.pledge - inP) + ' short of pledge' : 'Not yet this month') : '']);
+      stats.push(['Gave · all time', fmt(inAll), cls, plural(nIn, unit[0], unit[1])]);
+      if (info && info.pledge) stats.push(['Monthly pledge', fmt(info.pledge), 'c-vo', info.status === 'Inactive' ? 'Inactive' : '']);
+      if (outAll) stats.push(['You paid · all time', fmt(outAll), 'c-out', plural(mine.length - nIn, 'payment', 'payments')]);
+      var tags = groupTag(grp) + (info && info.team ? '<span class="tag">' + esc(info.team) + '</span>' : '') +
+        (info && info.status === 'Inactive' ? '<span class="tag">Inactive</span>' : '');
+      return {
+        title: shown,
+        body: '<div class="ph">' + avatar(shown) + '<div class="tags">' + tags + '</div>' + (info && info.note ? '<p class="hint">' + esc(info.note) + '</p>' : '') + '</div>' +
+          '<div class="stats">' + stats.map(function (s) {
+            return '<div class="stat"><span>' + esc(s[0]) + '</span><b class="num ' + s[2] + '">' + s[1] + '</b>' +
+              (s[3] ? '<span>' + esc(s[3]) + '</span>' : '') + '</div>';
+          }).join('') + '</div>' +
+          '<section class="card">' + (mine.length ? mine.map(function (t) { return txRow(t, 'person'); }).join('') : empty('No entries yet.')) + '</section>',
+        foot: '<button class="btn ghost" data-act="person-edit" data-name="' + esc(shown) + '">Edit details</button>' +
+          '<button class="btn primary" data-act="add-from" data-name="' + esc(shown) + '" data-group="' + esc(grp) + '">' + icon('plus') + 'Log money</button>'
+      };
+    }
+  };
+}
+
+/* ---------- add / edit form ---------- */
+function formSheet(tx, preset) {
+  var isEdit = !!tx;
+  var f = { id: '', type: 'In', amount: '', person: '', group: '', category: '', method: '', ref: '', note: '', date: todayStr() };
+  Object.keys(preset || {}).forEach(function (k) { f[k] = preset[k]; });
+  if (tx) Object.keys(f).forEach(function (k) { if (tx[k] != null) f[k] = String(tx[k]); });
+  if (!isEdit && !f.method) f.method = store.get('method:' + f.type, '');
+  var busy = false;
+
+  return {
+    kind: 'form',
+    render: function () {
+      return {
+        title: isEdit ? (tx.refno || 'Edit entry') : 'New entry',
+        body:
+          '<div class="seg big" id="fType">' +
+            '<button type="button" data-v="In">' + icon('down', 'sm') + 'Money in</button>' +
+            '<button type="button" data-v="Out">' + icon('up', 'sm') + 'Money out</button>' +
+          '</div>' +
+          (isEdit ? '' : '<button type="button" class="link-btn" id="fMany" data-act="add-many" data-type="' + f.type + '">' + icon('list', 'sm') + 'Add several at once</button>') +
+          '<label class="amt"><span class="cur">₱</span><input id="fAmt" inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Amount" value="' + esc(f.amount ? formatAmount(f.amount, true) : '') + '"></label>' +
+          '<div class="fld"><label for="fPerson" id="fPersonL"></label><input id="fPerson" autocomplete="off" autocapitalize="words" value="' + esc(f.person) + '"><div class="sugg" id="fSugg"></div></div>' +
+          '<div class="fld" id="fGroupF"><span class="lbl">They are a</span><div class="chips" id="fGroup"></div></div>' +
+          '<div class="fld"><span class="lbl">Category</span><div class="chips" id="fCat"></div></div>' +
+          '<div class="fld"><span class="lbl">Method</span><div class="chips" id="fMethod"></div></div>' +
+          '<div class="row2">' +
+            '<div class="fld"><label for="fDate">Date</label><input id="fDate" type="date" value="' + esc(f.date) + '"></div>' +
+            '<div class="fld"><label for="fRef">GCash / bank ref</label><input id="fRef" placeholder="Optional" autocomplete="off" value="' + esc(f.ref) + '"></div>' +
+          '</div>' +
+          '<div class="fld"><label for="fNote">Note</label><textarea id="fNote" rows="2" placeholder="Optional">' + esc(f.note) + '</textarea></div>' +
+          '<div class="fld"><span class="lbl">Photos (receipts, up to 3)</span><div class="photos" id="fPhotos"></div>' +
+            '<input id="fFile" class="vh" type="file" accept="image/*" multiple tabindex="-1" aria-label="Add photos"></div>' +
+          (isEdit ? '<p class="meta">' + (tx.refno ? '<span class="refno">' + esc(tx.refno) + '</span> · ' : '') + 'Logged by ' + esc(tx.by || 'unknown') + (tx.at ? ' · ' + esc(tx.at) : '') +
+            (tx.edit ? '<br>Last edit: ' + esc(tx.edit) : '') + '</p>' : '') +
+          '<p class="err" id="fErr" hidden></p>',
+        foot: (isEdit ? '<button class="btn danger" id="fDel" type="button">Delete</button>' : '') +
+          '<button class="btn primary" id="fSave" type="button">' + (isEdit ? 'Save changes' : 'Save') + '</button>',
+        mount: mount
+      };
+    }
+  };
+
+  function mount(el) {
+    var amt = $('#fAmt', el), person = $('#fPerson', el), sugg = $('#fSugg', el);
+    var saveBtn = $('#fSave', el), delBtn = $('#fDel', el), err = $('#fErr', el);
+    var lists = S.data.lists || { income: [], expense: [], methods: [] };
+
+    function cats() { return f.type === 'In' ? lists.income : lists.expense; }
+    var keep = tx && tx.receipts ? tx.receipts.slice() : [], newImgs = [];
+    var groups = S.data.groups || ['Sponsor', 'Volunteer'];
+    var groupPicked = !!f.group, catPicked = isEdit || !!f.category;
+    function drawGroups() {
+      $('#fGroup', el).innerHTML = groups.map(function (g) {
+        return '<button type="button" class="chip' + (f.group === g ? ' on' : '') + '" data-v="' + esc(g) + '">' + esc(g) + '</button>';
+      }).join('');
+    }
+    // Picking a group also fills in the usual category, unless one was chosen by hand.
+    function setGroup(g) {
+      f.group = g;
+      drawGroups();
+      var c = g === 'Sponsor' ? 'Sponsorship' : g === 'Volunteer' ? 'Commitment' : '';
+      if (!catPicked && c && cats().indexOf(c) >= 0) { f.category = c; drawChips('#fCat', cats(), 'category'); }
+    }
+    // Known people keep the group they had last time; a new name starts with no group picked.
+    var groupAuto = false;
+    function followPerson() {
+      if (f.type !== 'In' || groupPicked) return;
+      var k = key(person.value);
+      var hit = S.data.tx.filter(function (t) { return t.type === 'In' && t.group && key(t.person) === k; }).sort(byNewest)[0];
+      if (hit) { setGroup(hit.group); groupAuto = true; return; }
+      if (groupAuto) {
+        groupAuto = false; f.group = ''; drawGroups();
+        if (!catPicked) { f.category = ''; drawChips('#fCat', cats(), 'category'); }
+      }
+    }
+    function drawChips(sel, items, field) {
+      var all = items.slice();
+      if (f[field] && all.indexOf(f[field]) < 0) all.push(f[field]);
+      $(sel, el).innerHTML = all.map(function (c) {
+        return '<button type="button" class="chip' + (f[field] === c ? ' on' : '') + '" data-v="' + esc(c) + '">' + esc(c) + '</button>';
+      }).join('');
+    }
+    function names() {
+      var seen = {}, out = [];
+      S.data.tx.slice().sort(byNewest).forEach(function (t) {
+        if (t.type !== f.type || !t.person) return;
+        var k = key(t.person);
+        if (!seen[k]) { seen[k] = 1; out.push(t.person); }
+      });
+      return out;
+    }
+    function drawSugg() {
+      var q = key(person.value);
+      var list = names().filter(function (n) { return key(n) !== q && (!q || key(n).indexOf(q) >= 0); });
+      if (q) list.sort(function (a, b) { return (key(b).indexOf(q) === 0) - (key(a).indexOf(q) === 0); });
+      sugg.innerHTML = list.slice(0, 6).map(function (n) {
+        return '<button type="button" class="chip" data-v="' + esc(n) + '">' + esc(n) + '</button>';
+      }).join('');
+    }
+    function setType(v) {
+      f.type = v;
+      $$('#fType button', el).forEach(function (b) {
+        b.className = b.dataset.v === v ? 'on ' + (v === 'In' ? 'in' : 'out') : '';
+      });
+      $('#fPersonL', el).textContent = v === 'In' ? 'From (who gave it)' : 'Paid to (optional)';
+      person.placeholder = v === 'In' ? 'Name of sponsor or volunteer' : 'Store, person or company';
+      $('#fGroupF', el).hidden = v !== 'In';
+      if ($('#fMany', el)) $('#fMany', el).dataset.type = v;
+      drawGroups();
+      if (f.category && cats().indexOf(f.category) < 0) f.category = '';
+      drawChips('#fCat', cats(), 'category');
+      drawChips('#fMethod', lists.methods, 'method');
+      drawSugg();
+    }
+    function showErr(m) { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); }
+
+    $('#fType', el).addEventListener('click', function (e) {
+      var b = e.target.closest('[data-v]'); if (b) setType(b.dataset.v);
+    });
+    $('#fCat', el).addEventListener('click', function (e) {
+      var b = e.target.closest('.chip'); if (!b) return;
+      f.category = f.category === b.dataset.v ? '' : b.dataset.v;
+      catPicked = true;
+      drawChips('#fCat', cats(), 'category');
+    });
+    $('#fGroup', el).addEventListener('click', function (e) {
+      var b = e.target.closest('.chip'); if (!b) return;
+      groupPicked = true;
+      setGroup(b.dataset.v);
+    });
+    $('#fMethod', el).addEventListener('click', function (e) {
+      var b = e.target.closest('.chip'); if (!b) return;
+      f.method = f.method === b.dataset.v ? '' : b.dataset.v;
+      drawChips('#fMethod', lists.methods, 'method');
+    });
+    sugg.addEventListener('click', function (e) {
+      var b = e.target.closest('.chip'); if (!b) return;
+      person.value = f.person = b.dataset.v;
+      drawSugg();
+      followPerson();
+    });
+    person.addEventListener('input', function () { f.person = person.value; drawSugg(); followPerson(); });
+    bindAmount(amt, function (v) { f.amount = v; });
+    $('#fDate', el).addEventListener('input', function (e) { f.date = e.target.value; });
+    $('#fRef', el).addEventListener('input', function (e) { f.ref = e.target.value; });
+    $('#fNote', el).addEventListener('input', function (e) { f.note = e.target.value; });
+
+    saveBtn.addEventListener('click', function () {
+      if (busy) return;
+      var amount = Number(String(f.amount).replace(/[,\s₱]/g, ''));
+      var problem = !(amount > 0) ? 'Enter an amount.' :
+        (f.type === 'In' && !f.person.trim()) ? 'Enter who gave the money.' :
+        (f.type === 'In' && !f.group) ? 'Choose Sponsor or Volunteer.' :
+        !validYmd(f.date) ? 'Pick a date.' : '';
+      if (problem) return showErr(problem);
+      busy = true; err.hidden = true;
+      amt.value = formatAmount(amt.value, true);
+      saveBtn.disabled = true; saveBtn.textContent = newImgs.length ? 'Uploading photos…' : 'Saving…';
+      if (delBtn) delBtn.disabled = true;
+      call('saveTransaction', {
+        id: f.id, type: f.type, amount: amount, person: f.person.trim(), group: f.type === 'In' ? f.group : '', category: f.category,
+        method: f.method, ref: f.ref.trim(), note: f.note.trim(), date: f.date,
+        keep: keep,
+        images: newImgs.map(function (u) { return { type: 'image/jpeg', data: u.slice(u.indexOf(',') + 1) }; })
+      }).then(function (d) {
+        if (f.method) store.set('method:' + f.type, f.method);
+        S.stack.pop();
+        applyData(d);
+        toast(isEdit ? 'Changes saved' : 'Saved ' + (f.type === 'In' ? '+' : '−') + fmt(amount));
+      }).catch(function (e) {
+        busy = false;
+        saveBtn.disabled = false; saveBtn.textContent = isEdit ? 'Save changes' : 'Save';
+        if (delBtn) delBtn.disabled = false;
+        showErr(errMsg(e));
+      });
+    });
+
+    if (delBtn) {
+      var armed = false, timer;
+      delBtn.addEventListener('click', function () {
+        if (busy) return;
+        if (!armed) {
+          armed = true; delBtn.textContent = 'Tap again to delete'; delBtn.classList.add('armed');
+          timer = setTimeout(function () { armed = false; delBtn.textContent = 'Delete'; delBtn.classList.remove('armed'); }, 4000);
+          return;
+        }
+        clearTimeout(timer);
+        busy = true; delBtn.textContent = 'Deleting…'; delBtn.disabled = true; saveBtn.disabled = true;
+        call('deleteTransaction', f.id).then(function (d) {
+          S.stack.pop();
+          applyData(d);
+          toast('Entry deleted');
+        }).catch(function (e) {
+          busy = false; armed = false;
+          delBtn.textContent = 'Delete'; delBtn.classList.remove('armed');
+          delBtn.disabled = false; saveBtn.disabled = false;
+          showErr(errMsg(e));
+        });
+      });
+    }
+
+    // Photos: ones already saved with this entry (keep) plus new ones picked now (newImgs).
+    var photosBox = $('#fPhotos', el), fileIn = $('#fFile', el);
+    function thumb(src, ref) {
+      var inner = src ? '<img src="' + src + '" alt="Receipt photo" data-view="' + ref + '">'
+        : '<span class="ph-load">' + (src === null ? 'Couldn\'t load' : 'Loading…') + '</span>';
+      return '<div class="ph-th">' + inner + '<button type="button" class="ph-x" data-rm="' + ref + '" aria-label="Remove photo">×</button></div>';
+    }
+    function drawPhotos() {
+      var html = keep.map(function (id, i) { return thumb(S.receipts[id], 'k' + i); }).join('') +
+        newImgs.map(function (src, i) { return thumb(src, 'n' + i); }).join('');
+      if (keep.length + newImgs.length < MAX_PHOTOS) html += '<label for="fFile" class="ph-add">' + icon('camera') + '<span>Add photo</span></label>';
+      photosBox.innerHTML = html;
+    }
+    photosBox.addEventListener('click', function (e) {
+      var rm = e.target.closest('[data-rm]'), vw = e.target.closest('[data-view]');
+      if (rm) {
+        var r = rm.dataset.rm, i = +r.slice(1);
+        if (r.charAt(0) === 'k') keep.splice(i, 1); else newImgs.splice(i, 1);
+        drawPhotos();
+      } else if (vw) {
+        var v = vw.dataset.view, j = +v.slice(1);
+        openViewer(v.charAt(0) === 'k' ? S.receipts[keep[j]] : newImgs[j]);
+      }
+    });
+    fileIn.addEventListener('change', function () {
+      var picked = Array.prototype.slice.call(fileIn.files || []);
+      fileIn.value = '';
+      var room = MAX_PHOTOS - keep.length - newImgs.length;
+      if (picked.length > room) toast('Up to ' + MAX_PHOTOS + ' photos per entry');
+      picked.slice(0, room).forEach(function (file) {
+        shrinkImage(file).then(function (url) {
+          if (keep.length + newImgs.length < MAX_PHOTOS) { newImgs.push(url); drawPhotos(); }
+        }).catch(function (e) { showErr(e.message); });
+      });
+    });
+    keep.forEach(function (id) { if (S.receipts[id] === undefined) fetchReceipt(id).then(drawPhotos, drawPhotos); });
+    drawPhotos();
+
+    setType(f.type);
+    if (f.type === 'In' && f.group) setGroup(f.group);
+    if (!isEdit) amt.focus();
+  }
+}
+
+/* ================= amounts ================= */
+// "1250" -> "1,250" while typing, "1,250.00" when done. Keeps at most 2 decimals (centavos).
+function formatAmount(raw, done) {
+  var s = String(raw == null ? '' : raw).replace(/[^0-9.]/g, '');
+  var dot = s.indexOf('.');
+  var whole = (dot >= 0 ? s.slice(0, dot) : s).replace(/^0+(?=\d)/, '');
+  var cents = dot >= 0 ? s.slice(dot + 1).replace(/\./g, '').slice(0, 2) : null;
+  var grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (done) return (whole || cents) ? (grouped || '0') + '.' + ((cents || '') + '00').slice(0, 2) : '';
+  return grouped + (cents !== null ? '.' + cents : '');
+}
+function amountNumber(v) { return Number(String(v == null ? '' : v).replace(/[,\s₱]/g, '')); }
+// Commas appear while typing (the cursor stays put); ".00" is added when leaving the box.
+function bindAmount(input, onChange) {
+  input.addEventListener('input', function () {
+    var pos = input.selectionStart == null ? input.value.length : input.selectionStart;
+    var digitsBefore = input.value.slice(0, pos).replace(/[^0-9.]/g, '').length;
+    input.value = formatAmount(input.value, false);
+    var i = 0, seen = 0;
+    while (i < input.value.length && seen < digitsBefore) { if (/[0-9.]/.test(input.value.charAt(i))) seen++; i++; }
+    try { input.setSelectionRange(i, i); } catch (e) {}
+    onChange(input.value);
+  });
+  input.addEventListener('focus', function () {
+    if (/\.00$/.test(input.value)) { input.value = input.value.slice(0, -3); onChange(input.value); }
+  });
+  input.addEventListener('blur', function () { input.value = formatAmount(input.value, true); onChange(input.value); });
+}
+
+/* ================= add several ================= */
+// Turns pasted lines like "Maria Santos 1,500" or "2. Juan - ₱500 volunteer" into rows.
+function parseList(text) {
+  return String(text || '').split(/\r?\n/).map(function (line) {
+    line = line.replace(/\t/g, ' ').trim();
+    if (!line) return null;
+    var group = /\b(volunteers?|commitments?)\b/i.test(line) ? 'Volunteer' : /\bsponsor/i.test(line) ? 'Sponsor' : '';
+    var rest = line.replace(/\b(sponsors?|sponsorship|volunteers?|commitments?)\b/ig, ' ').replace(/^\s*\d+[.)]\s+/, '');
+    var m = rest.match(/(₱\s*|\bphp\s*)?(\d[\d,]*(?:\.\d{1,2})?)(?!.*\d)/i);
+    var amount = m ? m[2].replace(/,/g, '') : '';
+    var person = m ? rest.slice(0, m.index) + ' ' + rest.slice(m.index + m[0].length) : rest;
+    person = person.replace(/[-–—:|,;=]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\s+p$/i, '');
+    return { person: person, amount: amount, group: group };
+  }).filter(Boolean);
+}
+
+function batchSheet(type) {
+  type = type === 'Out' ? 'Out' : 'In';
+  var b = { type: type, date: todayStr(), method: store.get('method:' + type, ''), rows: [] };
+  function blank() { return { person: '', amount: '', group: '', category: '', picked: false, err: '' }; }
+  for (var n = 0; n < 3; n++) b.rows.push(blank());
+  var busy = false;
+
+  return {
+    kind: 'form',
+    render: function () {
+      var methods = (S.data.lists || {}).methods || [];
+      return {
+        title: 'Add several',
+        body:
+          '<div class="seg big" id="bType">' +
+            '<button type="button" data-v="In">' + icon('down', 'sm') + 'Money in</button>' +
+            '<button type="button" data-v="Out">' + icon('up', 'sm') + 'Money out</button>' +
+          '</div>' +
+          '<div class="row2">' +
+            '<div class="fld"><label for="bDate">Date (all rows)</label><input id="bDate" type="date" value="' + esc(b.date) + '"></div>' +
+            '<div class="fld"><label for="bMethod">Method (all rows)</label><select id="bMethod"><option value="">None</option>' +
+              methods.map(function (m) { return '<option' + (m === b.method ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></div>' +
+          '</div>' +
+          '<div class="brows" id="bRows"></div>' +
+          '<div class="b-tools"><button type="button" class="btn ghost" id="bAdd">' + icon('plus') + 'Add row</button>' +
+            '<button type="button" class="btn ghost" id="bPasteBtn">' + icon('list') + 'Paste a list</button></div>' +
+          '<div class="paste" id="bPaste" hidden>' +
+            '<label class="lbl" for="bPasteText">One person per line: name, then amount</label>' +
+            '<textarea id="bPasteText" rows="5" placeholder="Maria Santos 1,500&#10;Juan Dela Cruz 500 volunteer&#10;Ana Reyes - ₱750"></textarea>' +
+            '<p class="hint">Add "sponsor" or "volunteer" on a line to set the group. People you\'ve logged before keep their group.</p>' +
+            '<button type="button" class="btn primary" id="bPasteGo">Add to the rows</button>' +
+          '</div>' +
+          '<p class="err" id="bErr" hidden></p>',
+        foot: '<button class="btn primary" id="bSave" type="button">Save</button>',
+        mount: mount
+      };
+    }
+  };
+
+  function mount(el) {
+    var lists = S.data.lists || { income: [], expense: [], methods: [] };
+    var groups = S.data.groups || ['Sponsor', 'Volunteer'];
+    var rowsBox = $('#bRows', el), saveBtn = $('#bSave', el), err = $('#bErr', el);
+
+    function filled(r) { return r.person.trim() || r.amount; }
+    function autoCat(g) {
+      var c = g === 'Sponsor' ? 'Sponsorship' : g === 'Volunteer' ? 'Commitment' : '';
+      return lists.income.indexOf(c) >= 0 ? c : '';
+    }
+    function knownGroup(name) {
+      var k = key(name);
+      var hit = S.data.tx.filter(function (t) { return t.type === 'In' && t.group && key(t.person) === k; }).sort(byNewest)[0];
+      return hit ? hit.group : '';
+    }
+    function names() {
+      var seen = {}, out = [];
+      S.data.tx.slice().sort(byNewest).forEach(function (t) {
+        if (t.type === b.type && t.person && !seen[key(t.person)]) { seen[key(t.person)] = 1; out.push(t.person); }
+      });
+      return out;
+    }
+    function rowHtml(r, i) {
+      var isIn = b.type === 'In', n = i + 1;
+      return '<div class="brow' + (r.err ? ' bad' : '') + '" data-i="' + i + '">' +
+        '<div class="brow-top"><span class="brow-n">' + n + '</span>' +
+          '<input class="b-name" data-i="' + i + '" list="bNames" autocomplete="off" autocapitalize="words" placeholder="' + (isIn ? 'Name' : 'Paid to (optional)') +
+            '" value="' + esc(r.person) + '" aria-label="Name, row ' + n + '">' +
+          '<button type="button" class="b-x" data-rm="' + i + '" aria-label="Remove row ' + n + '">×</button></div>' +
+        '<div class="brow-sub">' +
+          '<label class="b-amt-wrap"><span>₱</span><input class="b-amt" data-i="' + i + '" inputmode="decimal" placeholder="0.00" value="' + esc(r.amount) + '" aria-label="Amount, row ' + n + '"></label>' +
+          (isIn
+          ? groups.map(function (g) {
+              return '<button type="button" class="chip' + (r.group === g ? ' on' : '') + '" data-g="' + esc(g) + '" data-i="' + i + '">' + esc(g) + '</button>';
+            }).join('')
+          : '<select class="b-cat" data-i="' + i + '" aria-label="Category, row ' + n + '"><option value="">Category</option>' +
+              lists.expense.map(function (c) { return '<option' + (r.category === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>') +
+        '</div>' +
+        (r.err ? '<p class="b-err">' + esc(r.err) + '</p>' : '') + '</div>';
+    }
+    function drawTotal() {
+      var list = b.rows.filter(filled);
+      var sum = list.reduce(function (s, r) { return s + (amountNumber(r.amount) || 0); }, 0);
+      saveBtn.textContent = list.length ? 'Save ' + plural(list.length, 'entry', 'entries') + ' · ' + fmt(sum) : 'Save';
+    }
+    function drawRows(focusIdx) {
+      rowsBox.innerHTML = '<datalist id="bNames">' + names().map(function (p) { return '<option value="' + esc(p) + '">'; }).join('') + '</datalist>' +
+        b.rows.map(rowHtml).join('');
+      $$('.b-amt', rowsBox).forEach(function (input) {
+        bindAmount(input, function (v) { b.rows[+input.dataset.i].amount = v; drawTotal(); });
+      });
+      if (focusIdx != null) { var f = rowsBox.querySelector('.b-name[data-i="' + focusIdx + '"]'); if (f) f.focus(); }
+      drawTotal();
+    }
+    function markGroup(i) {
+      $$('.brow[data-i="' + i + '"] [data-g]', rowsBox).forEach(function (c) { c.classList.toggle('on', c.dataset.g === b.rows[i].group); });
+    }
+    function setType(v) {
+      b.type = v;
+      $$('#bType button', el).forEach(function (x) { x.className = x.dataset.v === v ? 'on ' + (v === 'In' ? 'in' : 'out') : ''; });
+      drawRows();
+    }
+
+    $('#bType', el).addEventListener('click', function (e) { var x = e.target.closest('[data-v]'); if (x) setType(x.dataset.v); });
+    $('#bDate', el).addEventListener('input', function (e) { b.date = e.target.value; });
+    $('#bMethod', el).addEventListener('change', function (e) { b.method = e.target.value; });
+    rowsBox.addEventListener('input', function (e) {
+      if (e.target.classList.contains('b-name')) { b.rows[+e.target.dataset.i].person = e.target.value; drawTotal(); }
+    });
+    rowsBox.addEventListener('change', function (e) {
+      var t = e.target, i = +t.dataset.i, r = b.rows[i];
+      if (!r) return;
+      if (t.classList.contains('b-cat')) r.category = t.value;
+      if (t.classList.contains('b-name') && b.type === 'In' && !r.picked) {
+        var g = knownGroup(t.value);
+        if (g) { r.group = g; markGroup(i); }
+      }
+    });
+    rowsBox.addEventListener('click', function (e) {
+      var g = e.target.closest('[data-g]'), rm = e.target.closest('[data-rm]');
+      if (g) {
+        var i = +g.dataset.i;
+        b.rows[i].group = g.dataset.g; b.rows[i].picked = true; b.rows[i].err = '';
+        markGroup(i);
+      } else if (rm) {
+        b.rows.splice(+rm.dataset.rm, 1);
+        if (!b.rows.length) b.rows.push(blank());
+        drawRows();
+      }
+    });
+    $('#bAdd', el).addEventListener('click', function () { b.rows.push(blank()); drawRows(b.rows.length - 1); });
+    $('#bPasteBtn', el).addEventListener('click', function () {
+      var p = $('#bPaste', el);
+      p.hidden = !p.hidden;
+      if (!p.hidden) $('#bPasteText', el).focus();
+    });
+    $('#bPasteGo', el).addEventListener('click', function () {
+      var parsed = parseList($('#bPasteText', el).value);
+      if (!parsed.length) { toast('Nothing to add. Put one person per line.'); return; }
+      var rows = b.rows.filter(filled);
+      parsed.forEach(function (p) {
+        var r = blank();
+        r.person = p.person;
+        r.amount = p.amount ? formatAmount(p.amount, true) : '';
+        if (b.type === 'In') { r.group = p.group || knownGroup(p.person); r.picked = !!p.group; }
+        rows.push(r);
+      });
+      b.rows = rows;
+      $('#bPasteText', el).value = '';
+      $('#bPaste', el).hidden = true;
+      drawRows();
+      toast('Added ' + plural(parsed.length, 'row', 'rows') + '. Check them, then save.');
+    });
+
+    saveBtn.addEventListener('click', function () {
+      if (busy) return;
+      var idx = [], items = [], bad = 0;
+      b.rows.forEach(function (r, i) {
+        r.err = '';
+        if (!filled(r)) return;
+        var amount = amountNumber(r.amount);
+        if (!(amount > 0)) r.err = 'Enter an amount.';
+        else if (b.type === 'In' && !r.person.trim()) r.err = 'Enter who gave it.';
+        else if (b.type === 'In' && !r.group) r.err = 'Choose Sponsor or Volunteer.';
+        if (r.err) { bad++; return; }
+        idx.push(i);
+        items.push({ type: b.type, person: r.person.trim(), amount: amount, group: b.type === 'In' ? r.group : '',
+          category: b.type === 'In' ? autoCat(r.group) : r.category, method: b.method, date: b.date });
+      });
+      err.hidden = true;
+      if (!validYmd(b.date)) { err.textContent = 'Pick a date.'; err.hidden = false; return; }
+      if (bad) {
+        drawRows();
+        err.textContent = plural(bad, 'row needs', 'rows need') + ' fixing (marked in red).';
+        err.hidden = false;
+        rowsBox.querySelector('.brow.bad').scrollIntoView({ block: 'center' });
+        return;
+      }
+      if (!items.length) { err.textContent = 'Fill in at least one row.'; err.hidden = false; return; }
+      busy = true; saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving ' + plural(items.length, 'entry', 'entries') + '…';
+      call('saveMany', items).then(function (d) {
+        if (b.method) store.set('method:' + b.type, b.method);
+        var sum = items.reduce(function (s, x) { return s + x.amount; }, 0);
+        S.stack.pop();
+        applyData(d);
+        toast('Saved ' + plural(items.length, 'entry', 'entries') + ' · ' + fmt(sum));
+      }).catch(function (e) {
+        busy = false; saveBtn.disabled = false;
+        if (typeof e.row === 'number' && idx[e.row] != null) {
+          b.rows[idx[e.row]].err = String(e.message).replace(/^Row \d+: /, '');
+          drawRows();
+          rowsBox.querySelector('.brow.bad').scrollIntoView({ block: 'center' });
+        } else {
+          err.textContent = errMsg(e); err.hidden = false;
+          drawTotal();
+        }
+      });
+    });
+
+    setType(b.type);
+    var first = $('.b-name', rowsBox);
+    if (first) first.focus();
+  }
+}
+
+/* ================= photos ================= */
+var MAX_PHOTOS = 3;
+var receiptWaits = {};
+function fetchReceipt(id) {
+  if (S.receipts[id]) return Promise.resolve(S.receipts[id]);
+  if (!receiptWaits[id]) {
+    receiptWaits[id] = call('getReceipt', id).then(function (r) {
+      delete receiptWaits[id];
+      return (S.receipts[id] = 'data:' + r.type + ';base64,' + r.data);
+    }, function (e) {
+      delete receiptWaits[id];
+      S.receipts[id] = null;
+      throw e;
+    });
+  }
+  return receiptWaits[id];
+}
+// Phone photos are large; shrink to at most 1600px so uploads stay quick on mobile data.
+function shrinkImage(file) {
+  return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      var c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      var g = c.getContext('2d');
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      reject(new Error('That file couldn\'t be opened as a picture. Try a photo or screenshot.'));
+    };
+    img.src = url;
+  });
+}
+var viewerSrc = '';
+function openViewer(src) {
+  if (!src) return;
+  viewerSrc = src;
+  var v = $('#viewer');
+  v.innerHTML = '<div class="vw-bar"><button class="icon-btn" data-act="viewer-close" aria-label="Close">' + icon('x') + '</button>' +
+    (canShareFiles() ? '<button class="mini" data-act="viewer-share">' + icon('share', 'sm') + 'Share</button>' : '') + '</div>' +
+    '<img src="' + src + '" alt="Receipt photo">';
+  v.hidden = false;
+}
+function closeViewer() { var v = $('#viewer'); v.hidden = true; v.innerHTML = ''; viewerSrc = ''; }
+
+/* ================= sharing pictures ================= */
+var shareFilesOk = null;
+function canShareFiles() {
+  if (shareFilesOk === null) {
+    try { shareFilesOk = !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.png', { type: 'image/png' })] })); }
+    catch (e) { shareFilesOk = false; }
+  }
+  return shareFilesOk;
+}
+function dataUrlFile(url, name) {
+  var type = url.slice(5, url.indexOf(';')), bin = atob(url.slice(url.indexOf(',') + 1)), arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new File([arr], name, { type: type });
+}
+function shareDataUrl(url, name, title) {
+  navigator.share({ files: [dataUrlFile(url, name)], title: title }).catch(function (e) {
+    if (!e || e.name !== 'AbortError') toast('Sharing didn\'t work here. Long-press the picture to save it.', 'err');
+  });
+}
+function saveDataUrl(url, name) {
+  var a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+var appIcon = new Image();
+appIcon.src = 'icon-192.png';
+// Draws the period's totals as a picture (1080px wide, good for chats).
+function summaryImage(withNames) {
+  var css = getComputedStyle(document.documentElement);
+  var hero = css.getPropertyValue('--hero-l').trim() || '#0f1b2d';
+  var list = S.data.tx.filter(inPeriod);
+  var ins = list.filter(function (t) { return t.type === 'In'; }), outs = list.filter(function (t) { return t.type === 'Out'; });
+  var sp = ins.filter(function (t) { return t.group === 'Sponsor'; }), vo = ins.filter(function (t) { return t.group === 'Volunteer'; });
+  var cats = groupCats(outs).slice(0, 4);
+  var W = 1080, P = 72, groupsTop = 600, groupH = withNames ? 420 : 250;
+  var spendTop = groupsTop + groupH + 36, spendH = 110 + Math.max(1, cats.length) * 84, H = spendTop + spendH + 120;
+  var c = document.createElement('canvas'); c.width = W; c.height = H;
+  var g = c.getContext('2d');
+  var F = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+  function font(w, s) { g.font = w + ' ' + s + 'px ' + F; }
+  function text(s, x, y, color, w, size, align) { font(w, size); g.fillStyle = color; g.textAlign = align || 'left'; g.fillText(s, x, y); }
+  function fit(s, max, w, size) { font(w, size); s = String(s); while (s.length > 1 && g.measureText(s).width > max) s = s.slice(0, -2) + '…'; return s; }
+  function box(x, y, w, h, r, color) { g.fillStyle = color; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); g.fill(); }
+
+  box(0, 0, W, H, 0, '#f2f3f5');
+  box(0, 0, W, 560, 0, hero);
+  if (appIcon.complete && appIcon.naturalWidth) {
+    g.save(); g.beginPath();
+    if (g.roundRect) g.roundRect(P, 64, 84, 84, 20); else g.rect(P, 64, 84, 84);
+    g.clip(); g.drawImage(appIcon, P, 64, 84, 84); g.restore();
+  }
+  text('Finance Tracker', P + 108, 122, '#ffffff', '700', 40);
+  text(periodLabel(), W - P, 122, 'rgba(255,255,255,.7)', '600', 34, 'right');
+  text('Net', P, 236, 'rgba(255,255,255,.7)', '600', 34);
+  text(fit(signed(total(ins) - total(outs)), W - 2 * P, '800', 108), P, 346, '#ffffff', '800', 108);
+  [['Money in', total(ins), '#3ddc97'], ['Money out', total(outs), '#ff8fa2']].forEach(function (m, i) {
+    var x = P + i * 486;
+    box(x, 400, 450, 120, 22, 'rgba(255,255,255,.08)');
+    g.fillStyle = m[2]; g.beginPath(); g.arc(x + 36, 442, 8, 0, Math.PI * 2); g.fill();
+    text(m[0], x + 56, 452, 'rgba(255,255,255,.75)', '600', 28);
+    text(fit(fmt(m[1]), 400, '750', 42), x + 28, 500, '#ffffff', '750', 42);
+  });
+  [['Sponsors', sp, '#9a5a06', '#fcefd6', UNITS.Sponsor], ['Volunteers', vo, '#4338ca', '#e7e8fd', UNITS.Volunteer]].forEach(function (gp, i) {
+    var x = P + i * 486, y = groupsTop, people = groupPeople(gp[1]);
+    box(x, y, 450, groupH, 28, gp[3]);
+    text(gp[0], x + 32, y + 62, gp[2], '750', 32);
+    text(fit(fmt(total(gp[1])), 390, '800', 56), x + 32, y + 136, '#0f172a', '800', 56);
+    text(plural(people.length, 'person', 'people') + ' · ' + plural(gp[1].length, gp[4][0], gp[4][1]), x + 32, y + 186, '#667085', '600', 26);
+    if (withNames) people.slice(0, 3).forEach(function (p, j) {
+      var yy = y + 252 + j * 52;
+      text(fit(p.name, 230, '600', 27), x + 32, yy, '#0f172a', '600', 27);
+      text(fmt(p.total), x + 418, yy, gp[2], '700', 27, 'right');
+    });
+  });
+  box(P, spendTop, W - 2 * P, spendH, 28, '#ffffff');
+  text('Spending', P + 36, spendTop + 66, '#0f172a', '750', 34);
+  text(fmt(total(outs)), W - P - 36, spendTop + 66, '#c8213f', '750', 34, 'right');
+  if (!cats.length) text('No expenses ' + (S.period === 'all' ? 'yet' : 'this month') + '.', P + 36, spendTop + 140, '#667085', '600', 28);
+  var maxCat = cats.reduce(function (m, k) { return Math.max(m, k.total); }, 0) || 1;
+  cats.forEach(function (k, j) {
+    var y = spendTop + 130 + j * 84, barW = W - 2 * P - 72;
+    text(fit(k.name, 520, '600', 28), P + 36, y, '#0f172a', '600', 28);
+    text(fmt(k.total), W - P - 36, y, '#0f172a', '700', 28, 'right');
+    box(P + 36, y + 18, barW, 12, 6, '#eceef2');
+    box(P + 36, y + 18, Math.max(12, barW * k.total / maxCat), 12, 6, '#c8213f');
+  });
+  var today = new Date();
+  text('Updated ' + SHORT_M[today.getMonth()] + ' ' + today.getDate() + ', ' + today.getFullYear() + ' · Finance Tracker', W / 2, H - 52, '#667085', '600', 26, 'center');
+  return c.toDataURL('image/png');
+}
+function shareSheet() {
+  var withNames = store.get('shareNames', false), url = '';
+  function fileName() { return 'finance-summary-' + (S.period === 'all' ? 'all-time' : S.period) + '.png'; }
+  return {
+    kind: 'share',
+    render: function () {
+      url = summaryImage(withNames);
+      return {
+        title: 'Share summary',
+        body: '<img class="share-img" id="shImg" src="' + url + '" alt="Summary picture for ' + esc(periodLabel()) + '">' +
+          '<label class="check"><input type="checkbox" id="shNames"' + (withNames ? ' checked' : '') + '>Show top sponsors and volunteers by name</label>' +
+          '<p class="muted small" style="margin:10px 2px 0">You can also long-press the picture to save or share it.</p>',
+        foot: '<button class="btn primary" id="shGo" type="button">' + icon('share') + (canShareFiles() ? 'Share picture' : 'Save picture') + '</button>',
+        mount: function (el) {
+          $('#shNames', el).addEventListener('change', function (e) {
+            withNames = e.target.checked;
+            store.set('shareNames', withNames);
+            url = summaryImage(withNames);
+            $('#shImg', el).src = url;
+          });
+          $('#shGo', el).addEventListener('click', function () {
+            if (canShareFiles()) shareDataUrl(url, fileName(), 'Finance summary · ' + periodLabel());
+            else saveDataUrl(url, fileName());
+          });
+        }
+      };
+    }
+  };
+}
+
+/* ================= themes ================= */
+var THEMES = [['teal', 'Teal', '#0d6e63'], ['ocean', 'Ocean', '#1f5fbf'], ['grape', 'Grape', '#6b3fbf'],
+  ['rose', 'Rose', '#b8325c'], ['forest', 'Forest', '#2f7a3a'], ['graphite', 'Slate', '#374151']];
+function themePref() {
+  var t = store.get('theme', null) || {};
+  return { mode: t.mode || 'auto', accent: t.accent || 'teal' };
+}
+function setTheme(part, value) {
+  var t = themePref(), root = document.documentElement;
+  t[part] = value;
+  store.set('theme', t);
+  if (t.mode === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t.mode);
+  if (t.accent === 'teal') root.removeAttribute('data-accent'); else root.setAttribute('data-accent', t.accent);
+  drawAppearance();
+}
+function drawAppearance() {
+  var box = $('#appearance'); if (!box) return;
+  var t = themePref();
+  box.innerHTML = '<div class="lists-h">Light or dark</div><div class="seg">' +
+    [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(function (m) {
+      return '<button data-act="theme-mode" data-v="' + m[0] + '" class="' + (t.mode === m[0] ? 'on' : '') + '">' + m[1] + '</button>';
+    }).join('') + '</div>' +
+    '<div class="lists-h">Color</div><div class="swatches">' + THEMES.map(function (th) {
+      return '<button class="sw' + (t.accent === th[0] ? ' on' : '') + '" data-act="theme-accent" data-v="' + th[0] + '" aria-pressed="' + (t.accent === th[0]) + '">' +
+        '<i style="--c:' + th[2] + '"></i>' + th[1] + '</button>';
+    }).join('') + '</div>' +
+    '<p class="muted small" style="margin:12px 0 0">Saved on this phone only. Auto follows your phone\'s light or dark setting.</p>';
+}
+
+// Buttons for photos, sharing and themes. Returns true when it handled the tap.
+function extraAct(name, el) {
+  switch (name) {
+    case 'share-summary': if (S.data) pushSheet(shareSheet()); return true;
+    case 'viewer-close': closeViewer(); return true;
+    case 'viewer-share': shareDataUrl(viewerSrc, 'receipt.' + (viewerSrc.indexOf('image/png') === 5 ? 'png' : 'jpg'), 'Receipt'); return true;
+    case 'theme-mode': setTheme('mode', el.dataset.v); return true;
+    case 'theme-accent': setTheme('accent', el.dataset.v); return true;
+  }
+  return false;
+}
+
+/* ================= toast ================= */
+var toastTimer;
+function toast(msg, kind) {
+  var el = $('#toast');
+  el.textContent = msg;
+  el.className = 'toast show ' + (kind || '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.className = 'toast'; }, 2600);
+}
+
+/* ================= events ================= */
+function act(name, el) {
+  if (name.indexOf('add') === 0 && !S.data) return;
+  if (settingsAct(name, el) || extraAct(name, el)) return;
+  if (name === 'add') {
+    var preset = S.tab !== 'people' ? { type: 'In' } : S.ppl.mode === 'Out' ? { type: 'Out' } : { type: 'In', group: S.ppl.mode };
+    return pushSheet(formSheet(null, preset));
+  }
+  if (name === 'add-many') {
+    var top = S.stack[S.stack.length - 1];
+    if (top && top.kind === 'form') S.stack.pop(); // switching from the single-entry form
+    return pushSheet(batchSheet(el.dataset.type || 'In'));
+  }
+  if (name === 'add-in') return pushSheet(formSheet(null, { type: 'In' }));
+  if (name === 'add-out') return pushSheet(formSheet(null, { type: 'Out' }));
+  if (name === 'add-from') return pushSheet(formSheet(null, { type: 'In', person: el.dataset.name, group: el.dataset.group || '' }));
+  if (name === 'close') return popSheet();
+  if (name === 'refresh') {
+    if (!S.data) view.innerHTML = skeleton();
+    load();
+    if (S.tab === 'settings') loadExtras();
+    return;
+  }
+  if (name === 'signout') return signOut();
+  if (name === 'install') {
+    if (installEvt) {
+      installEvt.prompt();
+      installEvt.userChoice.then(function () { installEvt = null; if (S.signedOut) showLogin(); else render(); });
+    }
+    return;
+  }
+  if (name === 'more') { S.act.limit += 150; return renderActList(); }
+  if (name === 'prev' || name === 'next') {
+    S.period = S.period === 'all' ? ymNow() : shiftYm(S.period, name === 'prev' ? -1 : 1);
+    fillPeriods(); render(); return;
+  }
+}
+
+document.addEventListener('click', function (e) {
+  var t = e.target.closest('[data-tab],[data-act],[data-id],[data-person],[data-cat],[data-team]');
+  if (!t) return;
+  if (t.dataset.act) return act(t.dataset.act, t);
+  if (!S.data) return;
+  if (t.dataset.tab) {
+    if (S.stack.length) { S.stack = []; drawSheet(); }
+    S.tab = t.dataset.tab; render(); view.scrollTop = 0;
+    if (S.tab === 'settings') loadExtras();
+    return;
+  }
+  if (t.dataset.id) {
+    var tx = S.data.tx.filter(function (x) { return x.id === t.dataset.id; })[0];
+    if (tx) pushSheet(formSheet(tx));
+    return;
+  }
+  if (t.dataset.person) return pushSheet(personSheet(t.dataset.person));
+  if (t.dataset.team) return pushSheet(teamSheet(t.dataset.team));
+  if (t.dataset.cat) {
+    S.act = { type: 'Out', q: t.dataset.cat === 'Uncategorized' ? '' : t.dataset.cat, limit: 150 };
+    S.tab = 'activity'; render(); view.scrollTop = 0;
+  }
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  if (!$('#viewer').hidden) closeViewer();
+  else if (S.stack.length) popSheet();
+});
+
+function setOnline() { $('#offline').hidden = navigator.onLine; }
+window.addEventListener('online', function () { setOnline(); load(); });
+window.addEventListener('offline', setOnline);
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible' && Date.now() - S.lastLoad > 60000) load();
+});
+
+/* ================= start ================= */
+$$('[data-icon]').forEach(function (el) { el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)); });
+setOnline();
+if (!apiUrl() || !store.get('name', '') || !store.get('pin', '')) {
+  showLogin();
+} else {
+  var cached = store.get('cache', null);
+  if (cached && cached.tx) applyData(cached, true); else { fillPeriods(); render(); }
+  load();
+}
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(function () {});
+}
+})();
+</script>
+</body>
+</html>
